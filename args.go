@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ge-editor/gecore/remote"
+	"github.com/ge-editor/utils"
 )
 
 // Arguments groups
@@ -121,6 +122,24 @@ func init() {
 				WorkFiles = append(WorkFiles, os.Args[i])
 			} else {
 				ArgErrors = append(ArgErrors, "--work requires a workspace file")
+			}
+		} else if arg == utils.ExecutableNameOption {
+			// "--exe-name NAME": the name that the directories of the
+			// settings and the state are named after, in place of the name of
+			// the executable file. It is read by the utils package (see
+			// utils.ExecutableNameOverride); here it is only taken out of
+			// the arguments, with its value, and checked.
+			if i+1 < len(os.Args) {
+				i++
+				if err := utils.ValidateExecutableName(os.Args[i]); err != nil {
+					ArgErrors = append(ArgErrors, utils.ExecutableNameOption+": "+err.Error())
+				}
+			} else {
+				ArgErrors = append(ArgErrors, utils.ExecutableNameOption+" requires a name")
+			}
+		} else if v, ok := strings.CutPrefix(arg, utils.ExecutableNameOption+"="); ok {
+			if err := utils.ValidateExecutableName(v); err != nil {
+				ArgErrors = append(ArgErrors, utils.ExecutableNameOption+": "+err.Error())
 			}
 		} else if v, ok := strings.CutPrefix(arg, "--work="); ok {
 			if v == "" {

@@ -50,6 +50,30 @@ type Workspace struct {
 
 	// RootTrees are references only. The owner is tree.RootTrees.
 	RootTrees []*tree.RootTreeStruct
+
+	// lastFindFileDir is the directory of the file that Find file (C-x C-f)
+	// opened last in this workspace; see LastFindFileDir. It is a state of
+	// the running editor, not a setting: it is not saved to the file.
+	lastFindFileDir string
+}
+
+// LastFindFileDir returns the directory of the file that Find file (C-x C-f)
+// opened last in this workspace, or "" when it opened none yet. Find file
+// starts there; each workspace has its own.
+func (w *Workspace) LastFindFileDir() string {
+	if w == nil {
+		return ""
+	}
+	return w.lastFindFileDir
+}
+
+// SetLastFindFileDir records dir as the directory Find file started from
+// last in this workspace (see LastFindFileDir).
+func (w *Workspace) SetLastFindFileDir(dir string) {
+	if w == nil {
+		return
+	}
+	w.lastFindFileDir = dir
 }
 
 // Entry is one row of the switch menu.
