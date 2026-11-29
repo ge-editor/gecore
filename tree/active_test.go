@@ -240,3 +240,42 @@ func TestDeleteOtherWindowsKeepsTreeConsistent(t *testing.T) {
 		checkOneActive(t, "cycle after close")
 	}
 }
+
+func TestRootTreeOfLeaf(t *testing.T) {
+	setupFakeTree(t)
+	rt1 := CurrentRootTree()
+	rt2 := &RootTreeStruct{Name: "second", Root: NewRootTree(LeafTypes.GetDefaultLeafType())}
+	AddRootTree(rt2) // registered, not displayed
+
+	l1, l2 := rt1.Root.GetLeaf(), rt2.Root.GetLeaf()
+	if got := RootTreeOfLeaf(l1); got != rt1 {
+		t.Errorf("leaf of the displayed RootTree: got %v, want %v", got, rt1)
+	}
+	if got := RootTreeOfLeaf(l2); got != rt2 {
+		t.Errorf("leaf of a RootTree that is not displayed: got %v, want %v", got, rt2)
+	}
+	if got := RootTreeOfLeaf(&fakeLeaf{}); got != nil {
+		t.Errorf("a leaf in no pane: got %v, want nil", got)
+	}
+	if got := RootTreeOfLeaf(nil); got != nil {
+		t.Errorf("nil: got %v, want nil", got)
+	}
+}
+
+// While a pane is being split, the tree has a node with a left and no right
+// yet (see InsertRight): looking for a leaf then must not panic.
+func TestRootTreeOfLeafWhileSplitting(t *testing.T) {
+	l1, l2 := &fakeLeaf{}, &fakeLeaf{}
+	half := &Tree{left: &Tree{leaf: l1}} // right is nil
+	if got := half.treeOfLeaf(l1); got == nil || got.leaf != l1 {
+		t.Errorf("the leaf of the left side was not found: %v", got)
+	}
+	if got := half.treeOfLeaf(l2); got != nil {
+		t.Errorf("a leaf that is not in the tree: got %v, want nil", got)
+	}
+
+	halfTop := &Tree{top: &Tree{leaf: l1}} // bottom is nil
+	if got := halfTop.treeOfLeaf(l2); got != nil {
+		t.Errorf("a leaf that is not in the tree (top/bottom): got %v, want nil", got)
+	}
+}
