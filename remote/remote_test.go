@@ -157,3 +157,28 @@ func TestRunHelp(t *testing.T) {
 		t.Fatalf("code=%d out=%q", code, out.String())
 	}
 }
+
+// A name has no "." and no escape for it: "--work a.b" and "--root-tree a.b"
+// are refused, but the file of a workspace may have dots in its name.
+func TestParseArgsNamesHaveNoDot(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{
+		{"--work", "a.b"},
+		{"--work=a.b"},
+		{"--work", `a\.b`},
+		{"--root-tree", "a.b"},
+		{"--root-tree=main.x"},
+		{"--work", "ws.main"},
+	} {
+		o := ParseArgs(args)
+		if len(o.Errors) != 1 || o.Work != "" || o.RootTree != "" {
+			t.Errorf("%v: errors=%v work=%q root-tree=%q, want one error and no name", args, o.Errors, o.Work, o.RootTree)
+		}
+	}
+	for _, work := range []string{"my.proj.ge-workspace", "sub/hyo.GE-WORKSPACE"} {
+		o := ParseArgs([]string{"--work", work})
+		if len(o.Errors) != 0 || o.Work != work {
+			t.Errorf("--work %s: errors=%v work=%q", work, o.Errors, o.Work)
+		}
+	}
+}

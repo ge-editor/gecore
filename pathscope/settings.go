@@ -17,22 +17,27 @@ const (
 	FeatureRecent Feature = "recent"
 	// FeatureSearch is the full text search of the explorer: which
 	// directories are searched. Current is the directories of the current
-	// workspace; Workspaces and All are those of every open workspace (a
-	// search has no "everything" beyond the workspaces).
+	// workspace; Workspaces those of every open workspace except the default
+	// one; All those of every open workspace (a search has no "everything"
+	// beyond the workspaces).
 	FeatureSearch Feature = "search"
+	// FeatureFiles is the file list of the explorer: which directories are
+	// listed, as for FeatureSearch.
+	FeatureFiles Feature = "files"
 )
 
 // defaultKey is the key of Settings.Default in the JSON object. It cannot be
 // used as a feature name.
 const defaultKey = "default"
 
-var features = []Feature{FeatureMark, FeatureRecent, FeatureSearch}
+var features = []Feature{FeatureMark, FeatureRecent, FeatureSearch, FeatureFiles}
 
 // builtinDefault keeps today's behavior when nothing is configured.
 var builtinDefault = map[Feature]Kind{
 	FeatureMark:   All,
 	FeatureRecent: All,
 	FeatureSearch: Current,
+	FeatureFiles:  Current,
 }
 
 // Features returns the features that can have a scope.

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/ge-editor/gecore/tree"
 )
@@ -134,6 +135,11 @@ func LoadFile(path string) (*Workspace, error) {
 	if f.Name == "" {
 		return nil, fmt.Errorf("workspace: missing name")
 	}
+	// A name in the file may contain NameSeparator (an older file, or one
+	// written by hand): it is converted ("my.proj" -> "my_proj"), as the name
+	// made from a directory name is. The file is not rewritten for this alone.
+	f.Name = SanitizeName(f.Name)
+	sanitizeRootTreeNames(&f)
 	base, err := filepath.Abs(filepath.Dir(path))
 	if err != nil {
 		return nil, err
@@ -213,6 +219,53 @@ func LoadFile(path string) (*Workspace, error) {
 		return rollback(err)
 	}
 	return w, nil
+}
+
+// sanitizeRootTreeNames converts NameSeparator in the RootTree names of f
+// (the keys of RootTrees, and the names in Order and Current) with
+// SanitizeName. A converted name that is already taken by another RootTree
+// of the file ("a.b" and "a_b") gets "_2", "_3", ... added, so that no
+// RootTree is lost. Names without NameSeparator never change.
+func sanitizeRootTreeNames(f *File) {
+	used := make(map[string]bool, len(f.RootTrees))
+	var changed []string
+	for name := range f.RootTrees {
+		if strings.Contains(name, NameSeparator) {
+			changed = append(changed, name)
+		} else {
+			used[name] = true
+		}
+	}
+	if len(changed) == 0 {
+		return
+	}
+	sort.Strings(changed) // the same result at every load
+	renamed := make(map[string]string, len(changed))
+	for _, old := range changed {
+		base := SanitizeName(old)
+		name := base
+		for i := 2; used[name]; i++ {
+			name = fmt.Sprintf("%s_%d", base, i)
+		}
+		used[name] = true
+		renamed[old] = name
+	}
+	layouts := make(map[string]*tree.LayoutNode, len(f.RootTrees))
+	for name, layout := range f.RootTrees {
+		if n, ok := renamed[name]; ok {
+			name = n
+		}
+		layouts[name] = layout
+	}
+	f.RootTrees = layouts
+	for i, name := range f.Order {
+		if n, ok := renamed[name]; ok {
+			f.Order[i] = n
+		}
+	}
+	if n, ok := renamed[f.Current]; ok {
+		f.Current = n
+	}
 }
 
 // orderedNames returns the RootTree names of f: first those listed in

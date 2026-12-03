@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/ge-editor/gecore/pathscope"
 	"github.com/ge-editor/gelog"
@@ -40,35 +41,80 @@ func (w *Workspace) SetScope(f pathscope.Feature, k pathscope.Kind) error {
 	return nil
 }
 
-// NewMatcher snapshots the workspaces that kind stands for.
+// ScopeDirectories returns the directories w brings to a scope: its
+// Directories, or, when it has none, the working directory of ge (a plain
+// "ge file.go" makes the first workspace without directories). The working
+// directory does not change while ge runs.
+func (w *Workspace) ScopeDirectories() []string {
+	if len(w.Directories) > 0 {
+		return slices.Clone(w.Directories)
+	}
+	if wd, err := os.Getwd(); err == nil {
+		return []string{wd}
+	}
+	return nil
+}
+
+// scopeWorkspaces returns the workspaces that kind stands for. It is the one
+// place that decides it, for the matchers (NewMatcher) and the directory
+// lists (ScopeRoots) alike.
 //
-//   - All: nothing is restricted.
+//   - Current: cur (none when cur is nil).
 //   - Workspaces: every open workspace except the default one (IsDefault).
-//   - Current: cur.
-//
-// A workspace brings its ID and its directories (see pathscope.Matcher). A
-// workspace without directories is matched by ID only. Like the rest of the
-// package it must be called from the UI goroutine; the Matcher it returns does
-// not refer to the workspaces any more.
-func NewMatcher(cur *Workspace, kind pathscope.Kind) *pathscope.Matcher {
+//   - All: every open workspace, the default one included. (A Matcher of All
+//     restricts nothing; this list is for the features that need
+//     directories to look in, where there is no "everything".)
+func scopeWorkspaces(cur *Workspace, kind pathscope.Kind) []*Workspace {
 	switch kind {
 	case pathscope.Current:
 		if cur == nil {
-			return pathscope.New(kind, nil, nil)
+			return nil
 		}
-		return pathscope.New(kind, []string{cur.ID}, cur.Directories)
+		return []*Workspace{cur}
 	case pathscope.Workspaces:
-		var ids, dirs []string
+		var ws []*Workspace
 		for _, w := range workspaces {
-			if w.IsDefault() {
-				continue
+			if !w.IsDefault() {
+				ws = append(ws, w)
 			}
-			ids = append(ids, w.ID)
-			dirs = append(dirs, w.Directories...)
 		}
-		return pathscope.New(kind, ids, dirs)
+		return ws
 	}
-	return pathscope.New(pathscope.All, nil, nil)
+	return slices.Clone(workspaces)
+}
+
+// NewMatcher snapshots the workspaces that kind stands for (see
+// scopeWorkspaces). A workspace brings its ID and its directories
+// (ScopeDirectories: the working directory for one without directories). All
+// restricts nothing. Like the rest of the package it must be called from the
+// UI goroutine; the Matcher it returns does not refer to the workspaces any
+// more.
+func NewMatcher(cur *Workspace, kind pathscope.Kind) *pathscope.Matcher {
+	if !kind.Valid() || kind == pathscope.All {
+		return pathscope.New(pathscope.All, nil, nil)
+	}
+	var ids, dirs []string
+	for _, w := range scopeWorkspaces(cur, kind) {
+		ids = append(ids, w.ID)
+		dirs = append(dirs, w.ScopeDirectories()...)
+	}
+	return pathscope.New(kind, ids, dirs)
+}
+
+// ScopeRoots returns the directories to look in for kind (the explorer's file
+// list and search): those of the workspaces it stands for (see
+// scopeWorkspaces), the working directory for one without directories. It may
+// be empty (workspaces when only the default one is open). An invalid kind is
+// Current.
+func ScopeRoots(cur *Workspace, kind pathscope.Kind) []string {
+	if !kind.Valid() {
+		kind = pathscope.Current
+	}
+	var dirs []string
+	for _, w := range scopeWorkspaces(cur, kind) {
+		dirs = append(dirs, w.ScopeDirectories()...)
+	}
+	return dirs
 }
 
 // NewSession starts the temporary scope of one mode for feature f. It starts

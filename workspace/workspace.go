@@ -123,13 +123,34 @@ func Current() *Workspace {
 	return Of(tree.CurrentRootTree())
 }
 
-// NameSeparator joins the workspace name and the RootTree name:
-// "workspace-name.roottreename". Neither name may contain it.
+// NameSeparator joins the workspace name and the RootTree name when they are
+// shown or written together: "workspace-name.roottreename". Neither name may
+// contain it, and there is no escape for it either ("\." is refused too, as
+// it contains the separator).
 const NameSeparator = "."
+
+// nameSeparatorReplacement replaces NameSeparator when a name is made from
+// something else: a directory name ("my.proj" -> "my_proj") or a name read
+// from a workspace file. See SanitizeName.
+const nameSeparatorReplacement = "_"
+
+// ErrNameSeparator is what errors.Is finds in the error of ValidateName when
+// the name was refused because it contains NameSeparator. The caller that
+// asks the user for a name uses it to show the message and ask again.
+var ErrNameSeparator = errors.New("name contains the name separator")
+
+// nameSeparatorError is the error of a name that contains NameSeparator.
+type nameSeparatorError struct{ kind, name string }
+
+func (e *nameSeparatorError) Error() string {
+	return fmt.Sprintf("workspace: %s name %q must not contain %q", e.kind, e.name, NameSeparator)
+}
+
+func (e *nameSeparatorError) Is(target error) bool { return target == ErrNameSeparator }
 
 // ValidateName checks a workspace or RootTree name (kind is used in the
 // message). A name must not be empty, must be a single line and must not
-// contain NameSeparator.
+// contain NameSeparator (errors.Is(err, ErrNameSeparator) tells that case).
 func ValidateName(kind, name string) error {
 	switch {
 	case strings.TrimSpace(name) == "":
@@ -137,9 +158,17 @@ func ValidateName(kind, name string) error {
 	case strings.ContainsAny(name, "\r\n"):
 		return fmt.Errorf("workspace: %s name must be a single line", kind)
 	case strings.Contains(name, NameSeparator):
-		return fmt.Errorf("workspace: %s name %q must not contain %q", kind, name, NameSeparator)
+		return &nameSeparatorError{kind: kind, name: name}
 	}
 	return nil
+}
+
+// SanitizeName makes a valid name of one that came from outside (a directory
+// name, a workspace file) by replacing every NameSeparator with "_":
+// "my.proj" becomes "my_proj". It does not check the other rules of
+// ValidateName.
+func SanitizeName(name string) string {
+	return strings.ReplaceAll(name, NameSeparator, nameSeparatorReplacement)
 }
 
 // QualifiedName returns "workspace-name.roottreename".
@@ -276,6 +305,17 @@ func (w *Workspace) SetFile(path string) error {
 	return nil
 }
 
+// DiscardInitialFile removes the initial file of w (the file under
+// InitialDir that the user did not choose). A chosen file is never removed.
+// Call it for a workspace that was closed without being used.
+func (w *Workspace) DiscardInitialFile() {
+	if w == nil || !isInitialPath(w.FilePath) {
+		return
+	}
+	forgetSnapshot(w.FilePath)
+	_ = os.Remove(w.FilePath)
+}
+
 // Save writes w now: to its file, or to the fallback file in the state
 // directory when it has none. Call it from the UI goroutine.
 func (w *Workspace) Save() error {
@@ -306,7 +346,7 @@ func InitDefault(dirs []string) (*Workspace, error) {
 	name := "default"
 	if len(dirs) > 0 {
 		if abs, err := filepath.Abs(dirs[0]); err == nil {
-			name = strings.ReplaceAll(filepath.Base(abs), NameSeparator, "_")
+			name = SanitizeName(filepath.Base(abs))
 		}
 	}
 	w, err := New(name, dirs)
@@ -347,6 +387,9 @@ func (w *Workspace) Attach(rt *tree.RootTreeStruct) error {
 // NewRootTree creates a RootTree with one window and attaches it.
 // It is not displayed until Switch is called.
 func (w *Workspace) NewRootTree(name string, lt tree.LeafType) (*tree.RootTreeStruct, error) {
+	if err := ValidateName("RootTree", name); err != nil {
+		return nil, err
+	}
 	if w.findRootTree(name) != nil {
 		return nil, fmt.Errorf("workspace: root tree %q already exists in %q", name, w.Name)
 	}

@@ -52,6 +52,15 @@ examples:
   cat gen.go | ge-remote --replace-buffer-stdin
 `
 
+// workspaceFileExt is the extension of a workspace file (the same as
+// workspace.FileExt, which this package does not import). "--work" takes a
+// file when its value ends with it.
+const workspaceFileExt = ".ge-workspace"
+
+// nameSeparator is the character that a workspace name and a RootTree name
+// must not contain (workspace.NameSeparator). There is no escape for it.
+const nameSeparator = "."
+
 // parsePosition parses "+LINE" and "+LINE:COLUMN" (both >= 1).
 func parsePosition(arg string) (line, col int, ok bool) {
 	s, ok := strings.CutPrefix(arg, "+")
@@ -117,6 +126,14 @@ func ParseArgs(args []string) Options {
 			}
 			if val == "" {
 				bad(name + " requires a name")
+				continue
+			}
+			// A name must not contain ".": "workspace.roottree" is not a way
+			// to give both, and "\." is no escape. (A --work value that ends
+			// with ".ge-workspace" is the file of a workspace, not a name.)
+			isFile := name == "--work" && strings.HasSuffix(strings.ToLower(val), workspaceFileExt)
+			if !isFile && strings.Contains(val, nameSeparator) {
+				bad(fmt.Sprintf("%s: a name must not contain %q (use --work and --root-tree separately): %s", name, nameSeparator, val))
 				continue
 			}
 			if name == "--work" {

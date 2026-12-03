@@ -53,6 +53,15 @@ type PopupmenuStruct struct {
 	startIndex int
 
 	keyDispatcher *keychord.RootNode
+
+	// Anchored placement (SetAnchor): the menu is put next to a cell of
+	// the screen instead of at the bottom of the area.
+	anchor   func() (x, y int, ok bool)
+	maxRows  int
+	areaRect screen.Rect // the area as given to Resize, without the top space
+
+	keysDisabled bool            // see SetKeysEnabled
+	onSelect     func(index int) // see SetOnSelect
 }
 
 func NewPopupmenu() *PopupmenuStruct {
@@ -98,6 +107,7 @@ func (p *PopupmenuStruct) RequiredHeight() int {
 }
 
 func (p *PopupmenuStruct) Resize(rect screen.Rect) {
+	p.areaRect = rect
 	p.overlayRect = rect
 	// p.overlayRect.Height -= 2 // top space + mode line
 	p.overlayRect.Height -= 1 // top space
@@ -105,6 +115,49 @@ func (p *PopupmenuStruct) Resize(rect screen.Rect) {
 
 	p.calcPupupHeight()
 	p.calcPupupWidth()
+}
+
+// SetAnchor puts the menu next to the screen cell that anchor returns, as
+// the list of an IDE's completion: on the rows below it, or above it when
+// there is more room there, with at most maxRows items (it scrolls), and
+// its first column one cell to the left of the cell (the items begin one
+// cell in). anchor is asked again at every draw, so the menu follows the
+// cell; when it returns ok false the menu stays where it was. A nil anchor
+// gives back the default placement, at the bottom of the area.
+func (p *PopupmenuStruct) SetAnchor(anchor func() (x, y int, ok bool), maxRows int) {
+	p.anchor = anchor
+	p.maxRows = max(maxRows, 1)
+	p.calcPupupHeight()
+	p.calcPupupWidth()
+}
+
+// SetKeysEnabled turns the navigation keys of the menu (ge's popupmenu key
+// layer) on and off; see KeysEnabled. They are on by default.
+func (p *PopupmenuStruct) SetKeysEnabled(b bool) {
+	p.keysDisabled = !b
+}
+
+// KeysEnabled reports whether the navigation keys go to the menu.
+func (p *PopupmenuStruct) KeysEnabled() bool {
+	return !p.keysDisabled
+}
+
+// SetOnSelect sets a function that is called with the index of the
+// selected item (-1 when there is none) every time the selection may have
+// changed: by a cursor movement or by new items.
+func (p *PopupmenuStruct) SetOnSelect(f func(index int)) {
+	p.onSelect = f
+}
+
+func (p *PopupmenuStruct) selectionChanged() {
+	if p.onSelect == nil {
+		return
+	}
+	if len(p.items) == 0 {
+		p.onSelect(-1)
+		return
+	}
+	p.onSelect(p.itemIndex)
 }
 
 /*
@@ -127,6 +180,15 @@ func (p *PopupmenuStruct) SetColumnTitle(title string) {
 func (p *PopupmenuStruct) Draw() {
 	if !p.active || len(p.items) == 0 {
 		return
+	}
+	// Drawn over the panes: they draw themselves again in the next frame
+	// (the menu may be gone or smaller by then).
+	screen.MarkOverdrawn()
+
+	// Anchored: follow the anchor, which the panes drawn before the menu
+	// in this frame may have moved.
+	if p.anchor != nil {
+		p.placeAtAnchor()
 	}
 
 	// clamp index
@@ -158,8 +220,15 @@ func (p *PopupmenuStruct) Draw() {
 		}
 
 		style := theme.ColorPopupmenuBackground
+		mark := " "
 		if i == p.itemIndex {
 			style = theme.ColorPopupmenuForeground
+			if p.anchor != nil {
+				// The completion list: the selection must stand out
+				// whatever the colours of the terminal.
+				style = style.Bold(true)
+				mark = ">"
+			}
 		}
 
 		screen.Get().DrawLabel(
@@ -174,7 +243,7 @@ func (p *PopupmenuStruct) Draw() {
 				Align:    screen.AlignLeft,
 				Ellipsis: '…',
 			},
-			" "+p.items[i],
+			mark+p.items[i],
 		)
 
 		r := ' '
@@ -217,6 +286,7 @@ func (p *PopupmenuStruct) SetItems(items []string, index int) {
 
 	p.calcPupupHeight()
 	p.calcPupupWidth()
+	p.selectionChanged()
 }
 
 func (p *PopupmenuStruct) GetItem() (int, string) {
@@ -234,16 +304,19 @@ func (p *PopupmenuStruct) CursorForward() {
 	if p.itemIndex < len(p.items)-1 {
 		p.itemIndex++
 	}
+	p.selectionChanged()
 }
 
 func (p *PopupmenuStruct) CursorBackward() {
 	if p.itemIndex > 0 {
 		p.itemIndex--
 	}
+	p.selectionChanged()
 }
 
 func (p *PopupmenuStruct) CursorHome() {
 	p.itemIndex = 0
+	p.selectionChanged()
 }
 
 // CursorPageForward moves the selection down by one page: the number of rows
@@ -253,6 +326,7 @@ func (p *PopupmenuStruct) CursorPageForward() {
 		return
 	}
 	p.itemIndex = min(p.itemIndex+p.pageSize(), len(p.items)-1)
+	p.selectionChanged()
 }
 
 // CursorPageBackward moves the selection up by one page: the number of rows
@@ -262,6 +336,7 @@ func (p *PopupmenuStruct) CursorPageBackward() {
 		return
 	}
 	p.itemIndex = max(p.itemIndex-p.pageSize(), 0)
+	p.selectionChanged()
 }
 
 // pageSize is the number of items to move for one page: the rows that are
@@ -272,6 +347,7 @@ func (p *PopupmenuStruct) pageSize() int {
 
 func (p *PopupmenuStruct) CursorEnd() {
 	p.itemIndex = len(p.items) - 1
+	p.selectionChanged()
 }
 
 // ------------------------
@@ -279,6 +355,10 @@ func (p *PopupmenuStruct) CursorEnd() {
 // ------------------------
 
 func (p *PopupmenuStruct) calcPupupHeight() {
+	if p.anchor != nil {
+		p.placeAtAnchor()
+		return
+	}
 	itemHeight := p.overlayRect.Height
 	if p.columnTitle != "" {
 		itemHeight--
@@ -300,6 +380,21 @@ func (p *PopupmenuStruct) calcPupupHeight() {
 }
 
 func (p *PopupmenuStruct) calcPupupWidth() {
+	if p.anchor != nil {
+		p.placeAtAnchor()
+		return
+	}
+	itemMaxWidth := p.itemMaxWidth()
+	width := p.overlayRect.Width - p.popupRect.X - 3 // -3: scrollbar of popup, left space of popup and right space of screen
+	if itemMaxWidth < width {
+		width = itemMaxWidth
+	}
+	p.popupRect.Width = width
+}
+
+// itemMaxWidth is the width that shows the title and every item whole:
+// the text, the cell before it and the scroll bar.
+func (p *PopupmenuStruct) itemMaxWidth() int {
 	itemMaxWidth := MIN_WIDTH
 	if p.columnTitle != "" {
 		if w := utils.WidthOnScreen([]byte(p.columnTitle)) + 2; w > itemMaxWidth {
@@ -312,11 +407,49 @@ func (p *PopupmenuStruct) calcPupupWidth() {
 			itemMaxWidth = w
 		}
 	}
-	width := p.overlayRect.Width - p.popupRect.X - 3 // -3: scrollbar of popup, left space of popup and right space of screen
-	if itemMaxWidth < width {
-		width = itemMaxWidth
+	return itemMaxWidth
+}
+
+// placeAtAnchor computes popupRect for the anchored placement (SetAnchor)
+// in areaRect. The menu goes on the rows below the anchor when its items
+// fit there, else on the side that has more rows; its width shows the
+// longest item when the area is wide enough, and it is moved left rather
+// than cut at the right edge.
+func (p *PopupmenuStruct) placeAtAnchor() {
+	x, y, ok := p.anchor()
+	if !ok {
+		return
 	}
+	area := p.areaRect
+	if area.Width <= 0 || area.Height <= 0 {
+		p.popupRect.Height = 0
+		return
+	}
+	y = min(max(y, area.Y), area.Y+area.Height-1) // a cell of the area
+
+	rows := min(len(p.items), p.maxRows)
+	if p.columnTitle != "" {
+		rows++
+	}
+	below := area.Y + area.Height - (y + 1) // rows under the anchor
+	above := y - area.Y                     // rows over it
+	switch {
+	case rows <= below:
+		p.popupRect.Y = y + 1
+	case above > below:
+		rows = min(rows, above)
+		p.popupRect.Y = y - rows
+	default:
+		rows = max(below, 0)
+		p.popupRect.Y = y + 1
+	}
+	p.popupRect.Height = rows
+
+	width := min(p.itemMaxWidth(), area.Width)
 	p.popupRect.Width = width
+	left := x - 1
+	left = min(left, area.X+area.Width-width)
+	p.popupRect.X = max(left, area.X)
 }
 
 func (p *PopupmenuStruct) calcStartIndex() {

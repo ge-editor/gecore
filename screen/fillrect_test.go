@@ -135,3 +135,45 @@ func TestFillRectStillBlanksTheRightHalfThatIsLeft(t *testing.T) {
 		t.Errorf("the right half was left: %q", r)
 	}
 }
+
+// The line number area gets wider when the opened file has more lines. The
+// text of the file before is still on the screen, and a wide character of it
+// can be in the last cell of the new area, its right half being the first
+// column of the text. The first character of the text, drawn before the area,
+// has the same style as that old character (the default one); it must not be
+// blanked, whether it is a narrow or a wide character.
+func TestFillRectKeepsFirstCharacterOfTheSameStyle(t *testing.T) {
+	same := tcell.StyleDefault.Foreground(tcell.ColorGreen)
+
+	for _, first := range []rune{'a', '日'} {
+		g := newGrid(20, 3)
+		g.wide(9, 1, same) // a character of the old text, in the last cell of the area
+		g.ch[[2]int{10, 1}] = first
+		g.st[[2]int{10, 1}] = same // the first column of the new text, the same style
+
+		bounds := Rect{X: 0, Y: 0, Width: 20, Height: 3}
+		fillRect(g, bounds, Rect{X: 2, Y: 1, Width: 8, Height: 1}, 0, tcell.StyleDefault)
+
+		if r := g.ch[[2]int{10, 1}]; r != first {
+			t.Errorf("the first character %q of the text was blanked: %q", first, r)
+		}
+	}
+}
+
+// A space that was drawn there, in the same style, may be written again: it is
+// the same cell.
+func TestFillRectSpaceOfTheSameStyleStaysASpace(t *testing.T) {
+	same := tcell.StyleDefault.Foreground(tcell.ColorGreen)
+
+	g := newGrid(20, 3)
+	g.wide(9, 1, same)
+	g.ch[[2]int{10, 1}] = ' '
+	g.st[[2]int{10, 1}] = same
+
+	bounds := Rect{X: 0, Y: 0, Width: 20, Height: 3}
+	fillRect(g, bounds, Rect{X: 2, Y: 1, Width: 8, Height: 1}, 0, tcell.StyleDefault)
+
+	if r, st := g.ch[[2]int{10, 1}], g.st[[2]int{10, 1}]; r != ' ' || st != same {
+		t.Errorf("got %q in %v", r, st)
+	}
+}

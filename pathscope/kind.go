@@ -18,11 +18,17 @@ import (
 type Kind string
 
 const (
-	// All does not restrict anything.
+	// All does not restrict anything. Where a feature needs directories to
+	// look in (the explorer), it is every open workspace, the default one
+	// included.
 	All Kind = "all"
 	// Workspaces is every open workspace except the default one.
 	Workspaces Kind = "workspaces"
 	// Current is the current workspace.
+	//
+	// A workspace without directories (a plain "ge file.go") is matched by
+	// its ID and by the working directory of ge, which stands for its
+	// directories (see workspace.ScopeDirectories).
 	Current Kind = "current"
 )
 

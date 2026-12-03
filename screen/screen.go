@@ -2,6 +2,7 @@ package screen
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/gdamore/tcell/v3"
@@ -123,19 +124,26 @@ func fillRect(scr cellScreen, bounds, dest Rect, r rune, style tcell.Style) {
 
 		// --- 右端のクリーンアップ ---
 		// endX から始まる幅2の文字は、右半分が endX+1 (dest の外) にある。
-		// 同じ行の endX+1 を空白にして、文字が分断されるのを防ぐ。
+		// endX を空白にしたあと、endX+1 に右半分が残っていれば、それも空白にして、
+		// 文字が分断されるのを防ぐ。
 		// (endX, y+1 ではない: 下の行は、すでに描画済みかもしれない)
 		//
-		// ただし endX+1 が、その文字の右半分のまま (同じスタイル) のときだけ。
-		// 行番号の帯を、テキストの後で塗ることがある (drawLineNumber)。
-		// そのとき endX+1 はテキスト領域の先頭の桁で、もう描画済みである。
-		// ここを古い文字のスタイルの空白で上書きすると、popupmenu が全角文字
-		// を帯とテキストの境目に描いていた場合に、閉じた後も反転した空白が
-		// 残り、行頭の文字が消える。
+		// 右半分が残っているのは、endX+1 が空白 (または 0) で、その文字と同じ
+		// スタイルのときだけ。それ以外は、右半分ではなく、すでに描画された
+		// 文字である。行番号の帯を、テキストの後で塗ることがある
+		// (drawLineNumber)。そのとき endX+1 はテキスト領域の先頭の桁で、もう
+		// 描画済みである。
+		//   - スタイルが違う: 古い文字のスタイルの空白で上書きすると、popupmenu が
+		//     全角文字を帯とテキストの境目に描いていた場合に、閉じた後も反転した
+		//     空白が残り、行頭の文字が消える。
+		//   - スタイルが同じ: 開いたファイルの行番号の桁数が変わると、前の
+		//     ファイルのテキストの全角文字が帯の端に残る。その文字と、新しい行頭の
+		//     文字が同じスタイル (既定の色など) のとき、行頭の文字が消える。
+		//     文字が描かれていれば、スタイルが同じでも右半分ではない。
 		if _, st, w := scr.Get(endX, y); w == 2 {
-			_, next, _ := scr.Get(endX+1, y)
+			text, next, _ := scr.Get(endX+1, y)
 			scr.SetContent(endX, y, ' ', nil, style)
-			if next == st {
+			if next == st && isBlankCell(text) {
 				scr.SetContent(endX+1, y, ' ', nil, st)
 			}
 		}
@@ -153,6 +161,13 @@ func fillRect(scr cellScreen, bounds, dest Rect, r rune, style tcell.Style) {
 			x += step // 文字幅分だけ進める
 		}
 	}
+}
+
+// isBlankCell tells whether the text that Get gives for a cell is a space or
+// nothing: no character was drawn there. The right half of a wide character
+// is left like that.
+func isBlankCell(text string) bool {
+	return text == "" || text == " " || text == "\x00"
 }
 
 // Resizes the Buffer, buffer contents are invalid after the resize.
@@ -175,7 +190,11 @@ func (s *Screen) DrawLabel(dest Rect, params *LabelParams, text string) {
 
 	ellipsisFlag := false
 	var leftWidth, rightWidth int
-	var leftRunes, rightRunes []rune
+	var leftRunes []rune
+	// The right part is taken from the end of the text: it is kept last
+	// rune first and turned round at the end (prepending each rune copied
+	// the whole part every time).
+	var rightRev []rune
 
 	for leftIndex, rightIndex := 0, len(runs)-1; leftIndex <= rightIndex; {
 		if (params.Align == AlignRight || params.CenterEllipsis) && leftWidth > rightWidth {
@@ -186,7 +205,7 @@ func (s *Screen) DrawLabel(dest Rect, params *LabelParams, text string) {
 				break
 			}
 			rightWidth += w
-			rightRunes = append([]rune{ch}, rightRunes...)
+			rightRev = append(rightRev, ch)
 			rightIndex--
 		} else {
 			ch := runs[leftIndex]
@@ -212,14 +231,18 @@ func (s *Screen) DrawLabel(dest Rect, params *LabelParams, text string) {
 				leftWidth -= utils.RuneWidth(ch)
 				leftRunes = leftRunes[:len(leftRunes)-1]
 			} else {
-				if len(rightRunes) == 0 {
+				if len(rightRev) == 0 {
 					break
 				}
-				ch := rightRunes[0]
+				ch := rightRev[len(rightRev)-1] // the first rune of the right part
 				rightWidth -= utils.RuneWidth(ch)
-				rightRunes = rightRunes[1:]
+				rightRev = rightRev[:len(rightRev)-1]
 			}
 		}
+	}
+	rightRunes := make([]rune, len(rightRev))
+	for i, ch := range rightRev {
+		rightRunes[len(rightRev)-1-i] = ch
 	}
 
 	max := dest.Width - leftWidth - rightWidth // for space
@@ -235,24 +258,17 @@ func (s *Screen) DrawLabel(dest Rect, params *LabelParams, text string) {
 		str = string(leftRunes) + string(rightRunes)
 	}
 
-	if params.Align == AlignCenter {
+	// The spaces are made at once (strings.Repeat), not one by one. On the
+	// left of the label there are none to add: DrawString fills the rest of
+	// dest.Width with spaces of the same style.
+	switch {
+	case max <= 0:
+	case params.Align == AlignCenter:
 		max1 := max / 2
-		for i := 0; i < max1; i++ {
-			str = " " + str
-		}
-		for i := 0; i < max-max1; i++ {
-			str += " "
-		}
-	} else {
-		space := ""
-		for i := 0; i < max; i++ {
-			space += " "
-		}
-		if params.Align == AlignLeft {
-			str += space
-		} else {
-			str = space + str
-		}
+		str = strings.Repeat(" ", max1) + str + strings.Repeat(" ", max-max1)
+	case params.Align == AlignLeft:
+	default:
+		str = strings.Repeat(" ", max) + str
 	}
 	s.DrawString(dest.X, dest.Y, dest.Width, str, params.Style)
 }

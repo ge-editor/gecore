@@ -25,6 +25,10 @@ func NewOpMode(viewNames string) *OpMode {
 }
 
 func (v OpMode) Draw(isSwitchWindow bool) {
+	// The labels are drawn over the panes: they draw themselves again in the
+	// next frame.
+	screen.MarkOverdrawn()
+
 	// draw views names
 	name := 0
 	GetRootTree().Traverse(func(leaf *Tree) {
