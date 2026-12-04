@@ -13,7 +13,7 @@ import (
 // tgkill(2), which Linux alone has; ge did not build for macOS and the BSDs,
 // or it called tcell's Suspend, which does not resume.)
 func (screen *Screen) Suspend() {
-	screen.Screen.Suspend()
+	screen.SuspendTerminal()
 
 	// suspend the process
 	if err := syscall.Kill(syscall.Getpid(), syscall.SIGSTOP); err != nil {

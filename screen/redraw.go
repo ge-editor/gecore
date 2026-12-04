@@ -1,6 +1,10 @@
 package screen
 
-import "sync/atomic"
+import (
+	"sync/atomic"
+
+	"github.com/gdamore/tcell/v3"
+)
 
 // The panes of the tree can leave their cells as they are when nothing they
 // show has changed (see editorleaf: Editorleaf.Draw): tcell keeps the cells of
@@ -47,11 +51,28 @@ func PaneCellsIntact(shown uint64) bool {
 	return shown != 0 && shown+1 == cur && overdrawnSeq.Load() != shown
 }
 
-// Resume gives the terminal back to the screen after Suspend (tcell's), and
-// makes every pane draw itself again: the terminal was used by something
-// else meanwhile (a shell, a job control stop).
+// Resume gives the terminal back to the screen after SuspendTerminal (or
+// tcell's Suspend), and makes every pane draw itself again: the terminal was
+// used by something else meanwhile (a shell, a job control stop).
+//
+// The queue is emptied first, so that tcell has room for the events it puts
+// in it as it takes the terminal (see post.go); the keys and the other input
+// that were waiting in it are put back after it, and one resize wakes the
+// event loop up to draw.
 func (s *Screen) Resume() error {
+	var keep []tcell.Event
+	func() {
+		defer func() { _ = recover() }() // closed by Fini
+		keep = drainQueue(s.EventQ())
+	}()
+
 	err := s.Screen.Resume()
+	suspended.Store(false)
 	ForceRedraw()
+
+	for _, ev := range keep {
+		s.Post(ev)
+	}
+	s.Post(tcell.NewEventResize(s.Size()))
 	return err
 }

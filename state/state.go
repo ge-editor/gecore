@@ -193,6 +193,14 @@ func (s *state) Load(
 	return true
 }
 
+// Delete removes the value saved under key (nothing happens when there is
+// none). Like Save, it is written to the file by StateSave.
+func (s *state) Delete(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.Items, key)
+}
+
 /*
 Example:
 

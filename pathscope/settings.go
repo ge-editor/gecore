@@ -24,13 +24,16 @@ const (
 	// FeatureFiles is the file list of the explorer: which directories are
 	// listed, as for FeatureSearch.
 	FeatureFiles Feature = "files"
+	// FeatureAgenda is the Org agenda (ESC x org-agenda, org-todo-list):
+	// the Org files of which directories it shows, as for FeatureSearch.
+	FeatureAgenda Feature = "agenda"
 )
 
 // defaultKey is the key of Settings.Default in the JSON object. It cannot be
 // used as a feature name.
 const defaultKey = "default"
 
-var features = []Feature{FeatureMark, FeatureRecent, FeatureSearch, FeatureFiles}
+var features = []Feature{FeatureMark, FeatureRecent, FeatureSearch, FeatureFiles, FeatureAgenda}
 
 // builtinDefault keeps today's behavior when nothing is configured.
 var builtinDefault = map[Feature]Kind{
@@ -38,6 +41,7 @@ var builtinDefault = map[Feature]Kind{
 	FeatureRecent: All,
 	FeatureSearch: Current,
 	FeatureFiles:  Current,
+	FeatureAgenda: Current,
 }
 
 // Features returns the features that can have a scope.

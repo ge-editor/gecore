@@ -32,7 +32,11 @@ import (
 //	    not a command name                      -> ActionError
 //	    takes an argument                       -> ActionFill  ("name ")
 //	    otherwise                               -> ActionRun
-//	Enter, argument phase                       -> ActionRun   (selected argument
+//	Enter, argument phase
+//	  the selected argument is not the argument already in the input, and it
+//	  takes more words (ArgContinuer)         -> ActionFill  (it, plus a space)
+//	  or the command confirms (ArgConfirmer)  -> ActionFill  (it)
+//	  otherwise                               -> ActionRun   (selected argument
 //	                                               substituted into the input)
 //
 // After ActionFill the UI calls Update with the new text, which enters the
@@ -310,8 +314,22 @@ func (p *Prompt) Enter(text string, index int) Action {
 	if p.argCmd != nil {
 		input := text
 		if index >= 0 && index < len(p.argItems) {
-			name, _, _ := strings.Cut(text, " ")
-			input = name + " " + p.argItems[index]
+			name, rest, _ := strings.Cut(text, " ")
+			item := p.argItems[index]
+			ac, ok := p.argCmd.(ArgContinuer)
+			continues := ok && ac.ContinueArg(item)
+			cf, ok := p.argCmd.(ArgConfirmer)
+			confirms := ok && cf.ConfirmArg()
+			if (continues || confirms) && strings.TrimSpace(rest) != strings.TrimSpace(item) {
+				// Written into the input: more words to choose ("mark" ->
+				// "mark "), or to be run by Enter again ("mark all").
+				text := name + " " + strings.TrimSpace(item)
+				if continues {
+					text += " "
+				}
+				return Action{Kind: ActionFill, Text: text}
+			}
+			input = name + " " + item
 		}
 		c := p.argCmd
 		p.argCmd, p.argItems = nil, nil

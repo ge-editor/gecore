@@ -277,3 +277,85 @@ func TestPromptHistoryDelete(t *testing.T) {
 		t.Fatalf("history = %v, want only other owner's entry", got)
 	}
 }
+
+// scopeCmd takes "FEATURE [VALUE]" or "VALUE"; a feature continues.
+type scopeCmd struct{ *promptArgCmd }
+
+func (c *scopeCmd) ContinueArg(arg string) bool { return arg == "mark" }
+
+func TestPromptArgumentContinues(t *testing.T) {
+	cmd := &scopeCmd{&promptArgCmd{&promptCmd{name: "scope", args: func(input string) []string {
+		switch input {
+		case "":
+			return []string{"mark", "all"}
+		case "mark ":
+			return []string{"mark", "mark all"}
+		}
+		return nil
+	}}}}
+	p := NewPrompt(func() []ExCommand { return []ExCommand{cmd} })
+
+	p.Update("scope ")
+	if a := p.Enter("scope ", 0); a.Kind != ActionFill || a.Text != "scope mark " {
+		t.Fatalf("Enter(feature) = %+v, want the fill", a)
+	}
+	if got := p.Update("scope mark "); !slices.Equal(got, []string{"mark", "mark all"}) {
+		t.Fatalf("Update(scope mark ) = %v", got)
+	}
+	if a := p.Enter("scope mark ", 1); a.Kind != ActionRun || a.Input != "scope mark all" {
+		t.Fatalf("Enter(value) = %+v", a)
+	}
+	p.Update("scope mark ")
+	if a := p.Enter("scope mark ", 0); a.Kind != ActionRun || a.Input != "scope mark" {
+		t.Fatalf("Enter(the feature alone) = %+v", a)
+	}
+	p.Update("scope ")
+	if a := p.Enter("scope ", 1); a.Kind != ActionRun || a.Input != "scope all" {
+		t.Fatalf("Enter(a value) = %+v", a)
+	}
+}
+
+type confirmScopeCmd struct{ *scopeCmd }
+
+func (c *confirmScopeCmd) ConfirmArg() bool { return true }
+
+func TestPromptArgumentConfirms(t *testing.T) {
+	cmd := &confirmScopeCmd{&scopeCmd{&promptArgCmd{&promptCmd{name: "scope", args: func(input string) []string {
+		switch input {
+		case "":
+			return []string{"mark", "all"}
+		case "mark ":
+			return []string{"mark", "mark all"}
+		case "mark all", "all":
+			return []string{input}
+		}
+		return nil
+	}}}}}
+	p := NewPrompt(func() []ExCommand { return []ExCommand{cmd} })
+
+	p.Update("scope mark ")
+	a := p.Enter("scope mark ", 1)
+	if a.Kind != ActionFill || a.Text != "scope mark all" {
+		t.Fatalf("Enter(mark all) = %+v, want the fill", a)
+	}
+	if got := p.Update(a.Text); len(got) != 0 {
+		t.Fatalf("Update(filled) = %v, want empty", got)
+	}
+	if a := p.Enter(a.Text, -1); a.Kind != ActionRun || a.Input != "scope mark all" {
+		t.Fatalf("Enter again = %+v", a)
+	}
+
+	p.Update("scope ")
+	if a := p.Enter("scope ", 1); a.Kind != ActionFill || a.Text != "scope all" {
+		t.Fatalf("Enter(all) = %+v", a)
+	}
+	p.Update("scope ")
+	if a := p.Enter("scope ", 0); a.Kind != ActionFill || a.Text != "scope mark " {
+		t.Fatalf("Enter(mark) = %+v", a)
+	}
+	// The argument already in the input runs.
+	p.Update("scope mark ")
+	if a := p.Enter("scope mark ", 0); a.Kind != ActionRun || a.Input != "scope mark" {
+		t.Fatalf("Enter(mark alone) = %+v", a)
+	}
+}
