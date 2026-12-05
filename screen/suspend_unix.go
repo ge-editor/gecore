@@ -3,7 +3,12 @@
 package screen
 
 import (
+	"fmt"
+	"os"
 	"syscall"
+	"time"
+
+	"github.com/ge-editor/gelog"
 )
 
 // Suspend gives the terminal back and stops ge (Ctrl+Z, job control); the
@@ -12,16 +17,141 @@ import (
 // The process is stopped with kill(2): SIGSTOP stops all its threads. (It was
 // tgkill(2), which Linux alone has; ge did not build for macOS and the BSDs,
 // or it called tcell's Suspend, which does not resume.)
+//
+// The terminal could be left in line input with echo after fg (the keys
+// shown as ^[OB, ge not getting them, and C-c then killing ge), depending on
+// the timing. The restore of the terminal that giving it away does can be
+// late: if ge is stopped before it is done, it is done after fg, over the
+// raw mode that taking the terminal again set. So:
+//
+//   - ge is stopped only once the terminal is really given back (its line
+//     discipline is in line input again), waiting for it a while.
+//   - ge stops again while it is not in the foreground (continued with bg).
+//   - After the terminal is taken again, its line discipline is checked a
+//     few times; when it was put back to line input, the terminal is given
+//     away and taken once more.
+//
+// A failure to take the terminal is logged, not a panic. The steps can be
+// written to a file to see what happened: GE_DEBUG_SUSPEND=/tmp/ge-suspend.log.
 func (screen *Screen) Suspend() {
+	trace("suspend: start, raw=%s", rawString())
 	screen.SuspendTerminal()
+	waitTerminalReleased()
 
-	// suspend the process
-	if err := syscall.Kill(syscall.Getpid(), syscall.SIGSTOP); err != nil {
-		panic(err)
-	}
+	stopSelf()
+	trace("suspend: continued, raw=%s", rawString())
+	waitForeground()
 
-	// reset the state so we can get back to work again
 	if err := screen.Resume(); err != nil {
-		panic(err)
+		gelog.Error("Suspend: resume", "err", err)
+		trace("suspend: resume error: %v", err)
 	}
+	trace("suspend: resumed, raw=%s", rawString())
+	screen.ensureRawTerminal()
+}
+
+// stopSelf stops the process until it is continued (SIGCONT).
+func stopSelf() {
+	if err := syscall.Kill(syscall.Getpid(), syscall.SIGSTOP); err != nil {
+		gelog.Error("Suspend: SIGSTOP", "err", err)
+		trace("suspend: SIGSTOP error: %v", err)
+	}
+}
+
+// releaseWait bounds the wait for the terminal to be given back.
+const releaseWait = time.Second
+
+// waitTerminalReleased waits until the terminal is in line input again (the
+// restore of giving it away is done), at most releaseWait. Where the state
+// of the terminal cannot be read it does not wait.
+func waitTerminalReleased() {
+	start := time.Now()
+	for {
+		raw, ok := ttyRaw()
+		if !ok || !raw {
+			trace("suspend: released after %v (readable=%v)", time.Since(start), ok)
+			return
+		}
+		if time.Since(start) >= releaseWait {
+			gelog.Warn("Suspend: the terminal is still raw after giving it away")
+			trace("suspend: still raw after %v; stopping anyway", releaseWait)
+			return
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+// waitForeground stops the process again while it is not the foreground
+// process group of its terminal (it was continued with bg). A terminal
+// whose foreground group cannot be read is taken as ours.
+func waitForeground() {
+	for range 100 {
+		fg, ok := ttyForeground()
+		if !ok || fg {
+			return
+		}
+		trace("suspend: continued in the background; stopping again")
+		stopSelf()
+	}
+}
+
+// rawCheckDelays are the times between the checks of the line discipline
+// after taking the terminal: right away, and later for a restore that comes
+// late.
+var rawCheckDelays = []time.Duration{0, 30 * time.Millisecond, 100 * time.Millisecond, 200 * time.Millisecond}
+
+// ensureRawTerminal checks that the terminal is in raw input (no line input,
+// no echo) after Resume, and takes the terminal again when it is not (at
+// most twice).
+func (screen *Screen) ensureRawTerminal() {
+	repairs := 0
+	for _, d := range rawCheckDelays {
+		time.Sleep(d)
+		raw, ok := ttyRaw()
+		if !ok || raw {
+			continue
+		}
+		if repairs == 2 {
+			gelog.Error("Suspend: the terminal is still in line input after taking it again")
+			trace("suspend: still in line input after %d repairs", repairs)
+			return
+		}
+		gelog.Warn("Suspend: the terminal was in line input after resume; taking it again")
+		trace("suspend: line input found after resume; taking the terminal again")
+		screen.SuspendTerminal()
+		waitTerminalReleased()
+		if err := screen.Resume(); err != nil {
+			gelog.Error("Suspend: resume again", "err", err)
+			trace("suspend: resume again error: %v", err)
+		}
+		repairs++
+	}
+	trace("suspend: done, raw=%s, repairs=%d", rawString(), repairs)
+}
+
+// rawString is the line discipline for the trace: "yes", "no" or "?".
+func rawString() string {
+	raw, ok := ttyRaw()
+	switch {
+	case !ok:
+		return "?"
+	case raw:
+		return "yes"
+	}
+	return "no"
+}
+
+// trace appends a line to the file GE_DEBUG_SUSPEND names, if it is set. It
+// does not depend on the build of gelog (the release build logs nothing).
+func trace(format string, args ...any) {
+	path := os.Getenv("GE_DEBUG_SUSPEND")
+	if path == "" {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "%s %s\n", time.Now().Format("15:04:05.000"), fmt.Sprintf(format, args...))
 }
