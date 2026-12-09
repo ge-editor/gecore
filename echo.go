@@ -16,7 +16,12 @@ var Echo *EchoStruct = NewEcho()
 // The echo line has two parts.
 //
 //   - text (SetText / AddText): a message of the moment. It is shown by the
-//     next Draw and then cleared.
+//     next Draw and stays until the next input of the user (ClearShown,
+//     called by the event loop for a key or a mouse button). A
+//     draw that is not caused by the user (the event that wakes the loop
+//     for a result of tree-sitter, a language server, git ...) keeps it:
+//     clearing it on every Draw lost the message of the start (and of the
+//     background jobs) at the next of those draws, a few ms later.
 //   - usage (PushUsage / SetUsage): the state and the keys of a mode. It is
 //     kept until ClearUsage, so it stays while keys are typed.
 //
@@ -40,6 +45,7 @@ type EchoStruct struct {
 type echoText struct {
 	text  string
 	style *tcell.Style
+	shown bool // drawn at least once: ClearShown removes it
 }
 
 func NewEcho() *EchoStruct {
@@ -120,12 +126,28 @@ func (e *EchoStruct) Draw(ctx context.Context) bool {
 		}
 	*/
 
-	// Clear text. The usage is kept.
-	e.textArray = e.textArray[:0]
-	e.chain.styleStart = 0
-	e.chain.styleEnd = 0
+	// The text has been shown: the next input of the user clears it
+	// (ClearShown). The usage is kept.
+	for i := range e.textArray {
+		e.textArray[i].shown = true
+	}
 
 	return false
+}
+
+// ClearShown clears the text that has been drawn, and keeps what was added
+// since the last Draw (it has not been seen yet). The event loop calls it
+// before it handles an input of the user. The usage is kept.
+func (e *EchoStruct) ClearShown() {
+	kept := e.textArray[:0]
+	for _, t := range e.textArray {
+		if !t.shown {
+			kept = append(kept, t)
+		}
+	}
+	e.textArray = kept
+	e.chain.styleStart = 0
+	e.chain.styleEnd = 0
 }
 
 // Clear clears the text. The usage is kept (see ClearUsage).
@@ -164,6 +186,9 @@ func (e *EchoStruct) AddText(s ...string) *chainStruct {
 		if len(e.textArray) == 0 || e.textArray[len(e.textArray)-1].text != str {
 			e.textArray = append(e.textArray, echoText{text: str})
 			e.chain.styleEnd = len(e.textArray)
+		} else {
+			// The same message again: it is new (not seen since).
+			e.textArray[len(e.textArray)-1].shown = false
 		}
 	}
 	return e.chain

@@ -26,6 +26,11 @@ var (
 	DefaultWork bool
 	ArgErrors   []string
 
+	// ShowVersion is set by "--version": the editor prints its version and
+	// exits without starting (the other arguments are ignored, and standard
+	// input is not read).
+	ShowVersion bool
+
 	// FilePositions[i] is where the cursor starts in Files[i], from
 	// "ge +LINE main.go" or "ge +LINE:COLUMN main.go". Same length as Files;
 	// the zero value means "not specified". StdinPosition is the same for
@@ -112,7 +117,9 @@ func init() {
 	}
 	for i := 1; i < len(os.Args); i++ {
 		arg := os.Args[i]
-		if arg == "--default-work" {
+		if arg == "--version" {
+			ShowVersion = true
+		} else if arg == "--default-work" {
 			DefaultWork = true
 		} else if arg == "--work" {
 			// The next argument is the workspace file, even if it looks like
@@ -173,6 +180,9 @@ func init() {
 		StdinPosition = pending // trailing "+LINE": for the stdin buffer
 	}
 
+	if ShowVersion {
+		return // nothing is opened: standard input is left alone
+	}
 	if (explicitStdin || len(Files) == 0) && stdinIsNotTerminal() {
 		StdinRead = true
 		Stdin, StdinErr = io.ReadAll(os.Stdin)

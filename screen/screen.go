@@ -73,6 +73,20 @@ func (s *Screen) RootRect() Rect {
 	return Rect{X: 0, Y: 0, Width: s.Width, Height: s.Height - 1}
 }
 
+// CellPixelSize returns the size of a cell in pixels, when the terminal gives
+// the size of the window in pixels.
+func (s *Screen) CellPixelSize() (w, h int, ok bool) {
+	tty, ok := s.Tty()
+	if !ok || tty == nil {
+		return 0, 0, false
+	}
+	ws, err := tty.WindowSize()
+	if err != nil || ws.Width <= 0 || ws.Height <= 0 || ws.PixelWidth <= 0 || ws.PixelHeight <= 0 {
+		return 0, 0, false
+	}
+	return ws.PixelWidth / ws.Width, ws.PixelHeight / ws.Height, true
+}
+
 // ShowCursor sets the cursor position to (x, y).
 func (s *Screen) ShowCursor(x, y int) {
 	s.CX, s.CY = x, y

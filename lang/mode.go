@@ -42,3 +42,11 @@ type Mode interface {
 	// a line are drawn with a background color in this mode.
 	ShowTrailingWhitespace() bool
 }
+
+// FileFormatter is implemented by a Mode whose formatter needs the path of
+// the file (optional): clang-format finds the .clang-format of the project
+// from it. When the Mode implements it, the buffer is formatted before saving
+// (IsFormattingBeforeSave) with FormattingFile instead of Formatting.
+type FileFormatter interface {
+	FormattingFile(path string, source []byte) ([]byte, error)
+}
