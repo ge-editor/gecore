@@ -28,7 +28,6 @@ func Get() *Screen {
 		if err != nil {
 			fmt.Println(err)
 		}
-		// screen.EnableMouse()
 	})
 	return screen
 }

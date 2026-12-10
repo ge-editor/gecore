@@ -17,7 +17,7 @@ var Echo *EchoStruct = NewEcho()
 //
 //   - text (SetText / AddText): a message of the moment. It is shown by the
 //     next Draw and stays until the next input of the user (ClearShown,
-//     called by the event loop for a key or a mouse button). A
+//     called by the event loop for a key). A
 //     draw that is not caused by the user (the event that wakes the loop
 //     for a result of tree-sitter, a language server, git ...) keeps it:
 //     clearing it on every Draw lost the message of the start (and of the

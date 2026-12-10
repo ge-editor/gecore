@@ -55,6 +55,24 @@ type Workspace struct {
 	// opened last in this workspace; see LastFindFileDir. It is a state of
 	// the running editor, not a setting: it is not saved to the file.
 	lastFindFileDir string
+
+	// lastRootTree is the RootTree of w that was displayed last (set by
+	// Switch). NextWorkspace goes back to it. Like lastFindFileDir it is a
+	// state of the running editor and is not saved.
+	lastRootTree *tree.RootTreeStruct
+}
+
+// LastRootTree returns the RootTree of w that was displayed last, or the
+// first RootTree of w when none of them was displayed yet (or the one that
+// was has been removed). It returns nil when w has no RootTree.
+func (w *Workspace) LastRootTree() *tree.RootTreeStruct {
+	if w == nil || len(w.RootTrees) == 0 {
+		return nil
+	}
+	if w.lastRootTree != nil && slices.Contains(w.RootTrees, w.lastRootTree) {
+		return w.lastRootTree
+	}
+	return w.RootTrees[0]
 }
 
 // LastFindFileDir returns the directory of the file that Find file (C-x C-f)
@@ -479,6 +497,46 @@ func Switch(e Entry) error {
 	if err := tree.SwitchRootTree(e.RootTree); err != nil {
 		return err
 	}
+	if w := Of(e.RootTree); w != nil {
+		w.lastRootTree = e.RootTree
+	}
 	overlay.OverlayManager().Layout(screen.Get().Rect)
 	return nil
+}
+
+// NextRootTree returns the entry of the RootTree after the one being
+// displayed, in the order of its workspace (the last one is followed by the
+// first). ok is false when the workspace has no other RootTree.
+func NextRootTree() (e Entry, ok bool) {
+	cur := tree.CurrentRootTree()
+	w := Of(cur)
+	if w == nil || len(w.RootTrees) <= 1 {
+		return Entry{}, false
+	}
+	i := slices.Index(w.RootTrees, cur)
+	next := w.RootTrees[(i+1)%len(w.RootTrees)]
+	return Entry{Workspace: w, RootTree: next}, true
+}
+
+// NextWorkspace returns the entry of the workspace after the one being
+// displayed (the last one is followed by the first), with the RootTree that
+// was displayed last in it (LastRootTree). Workspaces without a RootTree are
+// skipped. ok is false when there is no other workspace to go to.
+func NextWorkspace() (e Entry, ok bool) {
+	cur := Current()
+	n := len(workspaces)
+	if n == 0 {
+		return Entry{}, false
+	}
+	start := slices.Index(workspaces, cur) // -1: begins from the first
+	for k := 1; k <= n; k++ {
+		w := workspaces[(start+k+n)%n]
+		if w == cur {
+			break
+		}
+		if rt := w.LastRootTree(); rt != nil {
+			return Entry{Workspace: w, RootTree: rt}, true
+		}
+	}
+	return Entry{}, false
 }

@@ -6,7 +6,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
-// The event queue (EventQ) is shared: tcell puts the keys, the mouse and the
+// The event queue (EventQ) is shared: tcell puts the keys and the
 // resizes of the terminal in it, and ge puts its own events in it to wake the
 // event loop up (a background job is done, a file changed). The loop is the
 // only reader, and it does not read while the terminal is given away (Ctrl+Z,

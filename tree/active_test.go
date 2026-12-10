@@ -36,7 +36,6 @@ func (l *fakeLeaf) Resize(screen.Rect)            {}
 func (l *fakeLeaf) Draw(context.Context) bool     { return false }
 func (l *fakeLeaf) Kill(Leaf, bool) Leaf          { return nil }
 func (l *fakeLeaf) Active(a bool)                 { l.active = a }
-func (l *fakeLeaf) DispatchMouse(tcell.EventMouse) {}
 func (l *fakeLeaf) Resume()                       {}
 func (l *fakeLeaf) Init()                         {}
 func (l *fakeLeaf) WillClose()                    {}
