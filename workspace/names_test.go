@@ -82,3 +82,35 @@ func keys(m map[string]*tree.LayoutNode) []string {
 	slices.Sort(ks)
 	return ks
 }
+
+func TestValidateNameInvalidChar(t *testing.T) {
+	for _, name := range []string{"a/b", `a\b`, "a:b", "a*b", "a?b", `a"b`, "a<b", "a>b", "a|b", "a\tb", "a\x00b"} {
+		err := ValidateName("workspace", name)
+		if !errors.Is(err, ErrInvalidNameChar) {
+			t.Errorf("ValidateName(%q) = %v, want ErrInvalidNameChar", name, err)
+		}
+		if errors.Is(err, ErrNameSeparator) {
+			t.Errorf("ValidateName(%q) = %v, must not be ErrNameSeparator", name, err)
+		}
+	}
+}
+
+func TestSanitizeNameInvalidChar(t *testing.T) {
+	for in, want := range map[string]string{
+		"/":       "_",
+		"a/b":     "a_b",
+		`a:b*c`:   "a_b_c",
+		"a\tb":    "a_b",
+		"":        "_",
+		"  ":      "_",
+		"a.b/c|d": "a_b_c_d",
+	} {
+		got := SanitizeName(in)
+		if got != want {
+			t.Errorf("SanitizeName(%q) = %q, want %q", in, got, want)
+		}
+		if err := ValidateName("workspace", got); err != nil {
+			t.Errorf("SanitizeName(%q) = %q is not valid: %v", in, got, err)
+		}
+	}
+}

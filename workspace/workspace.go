@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/ge-editor/gecore/overlay"
 	"github.com/ge-editor/gecore/pathscope"
@@ -28,7 +30,15 @@ import (
 type Workspace struct {
 	// ID identifies the workspace for good (a UUID string). Unlike Name and
 	// FilePath it never changes, so marks use it to find their workspace.
-	ID          string
+	ID string
+	// Name is the name of the workspace. For a workspace whose file is
+	// decided (PathDecided) it is the name of that file (NameOfFile): the
+	// file does not store it, and Rename renames the file. A workspace whose
+	// file is not decided has a provisional name (the directory of "ge DIR",
+	// "default", the name typed in the menu), which its initial file keeps
+	// and which names the file suggested for it. The default workspace
+	// renamed to another name keeps default.ge-workspace until its file is
+	// chosen (RenamedDefault).
 	Name        string
 	Directories []string
 	// FilePath is the .ge-workspace file this workspace is saved to. A
@@ -166,9 +176,41 @@ func (e *nameSeparatorError) Error() string {
 
 func (e *nameSeparatorError) Is(target error) bool { return target == ErrNameSeparator }
 
+// InvalidNameChars are the characters that a name must not contain besides
+// NameSeparator and control characters: the workspace name is the name of
+// the file suggested for it ("<name>.ge-workspace"), so it must be usable as
+// a file name, on Windows too.
+const InvalidNameChars = `/\:*?"<>|`
+
+// ErrInvalidNameChar is what errors.Is finds in the error of ValidateName when
+// the name was refused because it contains one of InvalidNameChars or a
+// control character. Like ErrNameSeparator, the caller asks again.
+var ErrInvalidNameChar = errors.New("name contains a character that a file name cannot have")
+
+// invalidNameCharError is the error of a name that contains a character of
+// InvalidNameChars or a control character.
+type invalidNameCharError struct {
+	kind, name string
+	char       rune
+}
+
+func (e *invalidNameCharError) Error() string {
+	return fmt.Sprintf("workspace: %s name %q must not contain %q", e.kind, e.name, e.char)
+}
+
+func (e *invalidNameCharError) Is(target error) bool { return target == ErrInvalidNameChar }
+
+// invalidNameChar reports whether r may not be in a name (NameSeparator
+// aside).
+func invalidNameChar(r rune) bool {
+	return strings.ContainsRune(InvalidNameChars, r) || unicode.IsControl(r)
+}
+
 // ValidateName checks a workspace or RootTree name (kind is used in the
-// message). A name must not be empty, must be a single line and must not
-// contain NameSeparator (errors.Is(err, ErrNameSeparator) tells that case).
+// message). A name must not be empty, must be a single line, must not
+// contain NameSeparator (errors.Is(err, ErrNameSeparator) tells that case)
+// and must not contain a character of InvalidNameChars or a control character
+// (errors.Is(err, ErrInvalidNameChar)).
 func ValidateName(kind, name string) error {
 	switch {
 	case strings.TrimSpace(name) == "":
@@ -178,15 +220,29 @@ func ValidateName(kind, name string) error {
 	case strings.Contains(name, NameSeparator):
 		return &nameSeparatorError{kind: kind, name: name}
 	}
+	if i := strings.IndexFunc(name, invalidNameChar); i >= 0 {
+		r, _ := utf8.DecodeRuneInString(name[i:])
+		return &invalidNameCharError{kind: kind, name: name, char: r}
+	}
 	return nil
 }
 
 // SanitizeName makes a valid name of one that came from outside (a directory
-// name, a workspace file) by replacing every NameSeparator with "_":
-// "my.proj" becomes "my_proj". It does not check the other rules of
-// ValidateName.
+// name, a workspace file) by replacing every NameSeparator, every character
+// of InvalidNameChars and every control character with "_": "my.proj"
+// becomes "my_proj", and "/" (the base name of the root) becomes "_". A name
+// that is empty or only spaces becomes "_" too.
 func SanitizeName(name string) string {
-	return strings.ReplaceAll(name, NameSeparator, nameSeparatorReplacement)
+	name = strings.Map(func(r rune) rune {
+		if invalidNameChar(r) || strings.ContainsRune(NameSeparator, r) {
+			return '_'
+		}
+		return r
+	}, name)
+	if strings.TrimSpace(name) == "" {
+		return nameSeparatorReplacement
+	}
+	return name
 }
 
 // QualifiedName returns "workspace-name.roottreename".
@@ -257,8 +313,28 @@ func newWorkspace(name string, dirs []string, filePath, id string) (*Workspace, 
 	return w, nil
 }
 
+// NameOfFile returns the name of the workspace whose file is path: the name
+// of the file without FileExt, made a valid name (SanitizeName):
+// "/p/ge-dev.ge-workspace" is "ge-dev", "my.proj.ge-workspace" is "my_proj".
+func NameOfFile(path string) string {
+	base := filepath.Base(path)
+	if strings.HasSuffix(strings.ToLower(base), FileExt) {
+		base = base[:len(base)-len(FileExt)]
+	}
+	return SanitizeName(base)
+}
+
 // Rename changes the name of w. See ValidateName and nameConflict for the
-// rules. The file does not change: the initial file is named after the ID.
+// rules.
+//
+//   - A workspace whose file is decided (PathDecided) is named after its
+//     file, so the file is renamed in its directory:
+//     <dir>/<name>.ge-workspace. A file that exists there already is not
+//     overwritten (an error). The marks of w follow (OnFilePathChanged).
+//   - The provisional name of a workspace whose file is not decided changes
+//     alone (the initial file is named after the ID).
+//   - The default workspace keeps default.ge-workspace: renamed to another
+//     name it is RenamedDefault, and its file is asked for when ge quits.
 func (w *Workspace) Rename(name string) error {
 	if err := ValidateName("workspace", name); err != nil {
 		return err
@@ -266,10 +342,40 @@ func (w *Workspace) Rename(name string) error {
 	if name == w.Name {
 		return nil
 	}
-	if nameConflict(name, w.FilePath, w) {
-		return fmt.Errorf("workspace: %q already exists", name)
+	if !w.PathDecided() || w.IsDefault() {
+		if nameConflict(name, w.FilePath, w) {
+			return fmt.Errorf("workspace: %q already exists", name)
+		}
+		w.Name = name
+		return nil
 	}
+	return w.renameFile(name)
+}
+
+// renameFile renames the file of w (decided, not the default one) to
+// <same dir>/<name>.ge-workspace and gives w that name.
+func (w *Workspace) renameFile(name string) error {
+	oldPath := w.FilePath
+	newPath := filepath.Join(filepath.Dir(oldPath), name+FileExt)
+	if nameConflict(name, newPath, w) {
+		return fmt.Errorf("workspace: another workspace named %q already uses %s", name, newPath)
+	}
+	// Only a change of case may name the same file (on a file system that
+	// ignores case).
+	if utils.ExistsFile(newPath) && !utils.IsSameFile(oldPath, newPath) {
+		return fmt.Errorf("workspace: %s already exists", newPath)
+	}
+	if utils.ExistsFile(oldPath) {
+		if err := os.Rename(oldPath, newPath); err != nil {
+			return fmt.Errorf("workspace: rename %s: %w", oldPath, err)
+		}
+	}
+	// Written at the next save with the new path (an unchanged workspace
+	// would otherwise not be written to it).
+	forgetSnapshot(oldPath)
+	forgetSnapshot(newPath)
 	w.Name = name
+	w.setFilePath(newPath) // also updates the marks of w (OnFilePathChanged)
 	return nil
 }
 
@@ -299,10 +405,29 @@ func (w *Workspace) PathDecided() bool {
 	return w.FilePath != "" && !isInitialPath(w.FilePath)
 }
 
+// RenamedDefault reports whether w is the default workspace (IsDefault) but
+// no longer has the name DefaultName: the user renamed it. It is then treated
+// like a workspace whose file is not decided (NeedsFile): ge asks for its file
+// when quitting. Renamed back to DefaultName it is the default workspace
+// again.
+func (w *Workspace) RenamedDefault() bool {
+	return w.IsDefault() && w.Name != DefaultName
+}
+
+// NeedsFile reports whether ge asks for the file of w when quitting: its file
+// is not decided (PathDecided), or its name is not the name of its file
+// (NameOfFile). The second is the renamed default workspace
+// (RenamedDefault); Rename keeps the name of any other workspace with a
+// decided file equal to the name of its file.
+func (w *Workspace) NeedsFile() bool {
+	return !w.PathDecided() || w.Name != NameOfFile(w.FilePath)
+}
+
 // SetFile makes path (".ge-workspace" is appended when missing) the file of
-// w. The file is written by the next save. The workspace of another file may
-// keep the same name; the same file may not be used by two workspaces of one
-// name.
+// w, and gives w the name of that file (NameOfFile): "ws/foo.ge-workspace"
+// makes it "foo". The file is written by the next save. The workspace of
+// another file may keep the same name; the same file may not be used by two
+// workspaces of one name.
 func (w *Workspace) SetFile(path string) error {
 	if strings.TrimSpace(path) == "" {
 		return errors.New("workspace: empty file name")
@@ -311,15 +436,25 @@ func (w *Workspace) SetFile(path string) error {
 	if err != nil {
 		return err
 	}
-	if nameConflict(w.Name, abs, w) {
-		return fmt.Errorf("workspace: another workspace named %q already uses %s", w.Name, abs)
+	name := NameOfFile(abs)
+	if err := ValidateName("workspace", name); err != nil {
+		return err
 	}
-	if isInitialPath(w.FilePath) && w.FilePath != abs {
+	if nameConflict(name, abs, w) {
+		return fmt.Errorf("workspace: another workspace named %q already uses %s", name, abs)
+	}
+	if w.FilePath != abs && (isInitialPath(w.FilePath) || w.IsDefault()) {
+		// The initial file is replaced by the chosen one. So is the default
+		// workspace file when the default workspace (renamed, see
+		// RenamedDefault) moves to a file of its own: the ID and the marks go
+		// with it, and a copy left behind would have the same ID. The next
+		// plain start makes a new default workspace with a new ID.
 		forgetSnapshot(w.FilePath)
-		_ = os.Remove(w.FilePath) // the initial file is replaced by the chosen one
+		_ = os.Remove(w.FilePath)
 	}
 	forgetSnapshot(abs) // write it at the next save
-	w.setFilePath(abs)  // also updates the marks of w (OnFilePathChanged)
+	w.Name = name
+	w.setFilePath(abs) // also updates the marks of w (OnFilePathChanged)
 	return nil
 }
 
@@ -354,14 +489,14 @@ func (w *Workspace) Save() error {
 
 // InitDefault creates the first workspace and adopts the RootTree that
 // already exists (created by tree.SetRootTree at startup).
-// The name is the base name of the first directory, or "default".
+// The name is the base name of the first directory, or DefaultName.
 func InitDefault(dirs []string) (*Workspace, error) {
 	rt := tree.CurrentRootTree()
 	if rt == nil {
 		return nil, errors.New("workspace: no current root tree")
 	}
 
-	name := "default"
+	name := DefaultName
 	if len(dirs) > 0 {
 		if abs, err := filepath.Abs(dirs[0]); err == nil {
 			name = SanitizeName(filepath.Base(abs))

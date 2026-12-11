@@ -16,10 +16,16 @@ const (
 	// convention: nothing refuses a file that has another extension.
 	FileExt = ".ge-workspace"
 
+	// DefaultName is the name of the default workspace. The default
+	// workspace always has it (SetDefault); a default workspace renamed to
+	// another name is treated as a workspace whose file is not decided
+	// (RenamedDefault, NeedsFile).
+	DefaultName = "default"
+
 	// DefaultFileName is the file of the default workspace. It lives in the
 	// state directory next to marks.json, for example
 	// ~/.local/state/ge/default.ge-workspace on Linux.
-	DefaultFileName = "default" + FileExt
+	DefaultFileName = DefaultName + FileExt
 
 	// DefaultAutoSaveInterval is how often the default workspace is checked
 	// for changes (marks use the same interval).
@@ -46,10 +52,18 @@ var (
 // file is written at the next check even if w did not change, so a plain
 // start replaces the previous session. Marks recorded in w refer to this
 // file, so they find the live workspace again.
-func SetDefault(w *Workspace) {
+//
+// w gets the name DefaultName (the name of its file, NameOfFile). The error
+// says that this was not possible (another workspace already has the name);
+// w is the default workspace all the same, with its own name
+// (RenamedDefault).
+func SetDefault(w *Workspace) error {
 	path, err := DefaultFilePath()
-	if err != nil || w == nil {
-		return
+	if err != nil {
+		return err
+	}
+	if w == nil {
+		return nil
 	}
 	// The default workspace is replaced at every plain start. Keep the ID of
 	// the saved one so that marks of the default workspace still find it.
@@ -67,6 +81,14 @@ func SetDefault(w *Workspace) {
 	}
 	forgetSnapshot(path)
 	w.setFilePath(path)
+	// Not Rename: the file of the default workspace is never renamed.
+	if w.Name != DefaultName {
+		if nameConflict(DefaultName, path, w) {
+			return fmt.Errorf("workspace: %q already exists", DefaultName)
+		}
+		w.Name = DefaultName
+	}
+	return nil
 }
 
 func forgetSnapshot(path string) {

@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 
 	"github.com/ge-editor/gecore/tree"
 )
@@ -16,8 +15,12 @@ type File struct {
 	Version int `json:"version"`
 	// ID is the UUID of the workspace. A file without a valid one gets a new
 	// ID when it is loaded.
-	ID        string                      `json:"id,omitempty"`
-	Name      string                      `json:"name"`
+	ID string `json:"id,omitempty"`
+	// Name is only written to an initial file (under InitialDir, named after
+	// the ID): it keeps the provisional name of a workspace whose file is not
+	// decided. The name of any other workspace is the name of its file
+	// (NameOfFile), and a name found in such a file is ignored.
+	Name      string                      `json:"name,omitempty"`
 	Folders   []Folder                    `json:"folders"`
 	RootTrees map[string]*tree.LayoutNode `json:"rootTrees"`
 	// Order lists the RootTree names in menu order (a JSON object has no
@@ -46,9 +49,11 @@ func MarshalFile(w *Workspace, filePath string) ([]byte, error) {
 	f := File{
 		Version:   1,
 		ID:        w.ID,
-		Name:      w.Name,
 		RootTrees: make(map[string]*tree.LayoutNode, len(w.RootTrees)),
 		Settings:  w.marshalSettings(),
+	}
+	if isInitialPath(filePath) {
+		f.Name = w.Name
 	}
 	for _, dir := range w.Directories {
 		p := dir
@@ -132,13 +137,15 @@ func LoadFile(path string) (*Workspace, error) {
 	if f.Version != 1 {
 		return nil, fmt.Errorf("workspace: unsupported file version %d", f.Version)
 	}
-	if f.Name == "" {
-		return nil, fmt.Errorf("workspace: missing name")
+	// The name is the name of the file. Only an initial file keeps the
+	// provisional name of its workspace (see File.Name). A name in the file
+	// may contain NameSeparator (an older file, or one written by hand): it
+	// is converted ("my.proj" -> "my_proj"), as the name made from a
+	// directory name is.
+	name := NameOfFile(path)
+	if isInitialPath(path) && f.Name != "" {
+		name = SanitizeName(f.Name)
 	}
-	// A name in the file may contain NameSeparator (an older file, or one
-	// written by hand): it is converted ("my.proj" -> "my_proj"), as the name
-	// made from a directory name is. The file is not rewritten for this alone.
-	f.Name = SanitizeName(f.Name)
 	sanitizeRootTreeNames(&f)
 	base, err := filepath.Abs(filepath.Dir(path))
 	if err != nil {
@@ -163,7 +170,7 @@ func LoadFile(path string) (*Workspace, error) {
 	if err != nil {
 		return nil, err
 	}
-	w, err := newWorkspace(f.Name, dirs, abs, f.ID)
+	w, err := newWorkspace(name, dirs, abs, f.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -221,16 +228,17 @@ func LoadFile(path string) (*Workspace, error) {
 	return w, nil
 }
 
-// sanitizeRootTreeNames converts NameSeparator in the RootTree names of f
-// (the keys of RootTrees, and the names in Order and Current) with
-// SanitizeName. A converted name that is already taken by another RootTree
-// of the file ("a.b" and "a_b") gets "_2", "_3", ... added, so that no
-// RootTree is lost. Names without NameSeparator never change.
+// sanitizeRootTreeNames converts the RootTree names of f (the keys of
+// RootTrees, and the names in Order and Current) that are not valid names
+// (NameSeparator, a character of InvalidNameChars) with SanitizeName. A
+// converted name that is already taken by another RootTree of the file ("a.b"
+// and "a_b") gets "_2", "_3", ... added, so that no RootTree is lost. Names
+// that SanitizeName keeps never change.
 func sanitizeRootTreeNames(f *File) {
 	used := make(map[string]bool, len(f.RootTrees))
 	var changed []string
 	for name := range f.RootTrees {
-		if strings.Contains(name, NameSeparator) {
+		if SanitizeName(name) != name {
 			changed = append(changed, name)
 		} else {
 			used[name] = true
