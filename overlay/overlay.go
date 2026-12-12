@@ -121,8 +121,8 @@ func (m *overlayManagerStruct) Layout(screenRect screen.Rect) screen.Rect {
 
 	// Minibuffer
 	if m.Minibuffer != nil {
-		// overlay.Height() が 0 の場合でも o.Resize() を呼び出す必要がある
-		// Echo は通常 inactive で minibuffer と排他表示, active な場合は強制表示
+		// o.Resize() must be called even when overlay.Height() is 0.
+		// Echo is normally inactive and shown exclusively with the minibuffer; when active it is always shown.
 		h := m.Minibuffer.RequiredHeight()
 		if h > rect.Height {
 			h = rect.Height
@@ -132,8 +132,8 @@ func (m *overlayManagerStruct) Layout(screenRect screen.Rect) screen.Rect {
 
 		useInCalcMinibufferMaxHeight := h
 		if act {
-			useInCalcMinibufferMaxHeight = screen.Get().Height // 画面全体の高さ
-			// Minibuffer の高さの最大値は画面全体の高さから割合で算出している
+			useInCalcMinibufferMaxHeight = screen.Get().Height // height of the whole screen
+			// The maximum minibuffer height is computed as a ratio of the whole screen height
 		}
 
 		overlayRect := screen.Rect{
@@ -155,14 +155,7 @@ func (m *overlayManagerStruct) Layout(screenRect screen.Rect) screen.Rect {
 
 	// Tree
 	if m.Tree != nil {
-		/*
-			h := m.Tree.RequiredHeight()
-			if h > rect.Height {
-				h = rect.Height
-			}
-		*/
-
-		// 残り全ての高さを使用
+		// Use all of the remaining height
 		h := rect.Height
 
 		overlayRect := screen.Rect{
@@ -176,7 +169,7 @@ func (m *overlayManagerStruct) Layout(screenRect screen.Rect) screen.Rect {
 
 		// Free overlays
 		for _, ov := range m.freeOverlays {
-			ov.Resize(overlayRect) // Tree のサイズを渡す
+			ov.Resize(overlayRect) // pass the Tree's size
 		}
 		return rect
 	}
@@ -219,6 +212,6 @@ func (m *overlayManagerStruct) Resize(ev tcell.EventResize) {
 		Height: h,
 	}
 
-	// Layout が各 overlay の Resize を呼ぶ
+	// Layout calls Resize on each overlay
 	m.Layout(screenRect)
 }

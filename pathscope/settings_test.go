@@ -8,25 +8,33 @@ import (
 
 func TestSettingsFor(t *testing.T) {
 	var s Settings
-	if got := s.For(FeatureMark); got != All {
-		t.Errorf("builtin default = %q, want all", got)
+	for f, want := range map[Feature]Kind{
+		FeatureMark: Current, FeatureRecent: Current,
+		FeatureSearch: Current, FeatureFiles: Current, FeatureAgenda: Current,
+	} {
+		if got := s.For(f); got != want {
+			t.Errorf("builtin default of %s = %q, want %q", f, got, want)
+		}
+		if _, ok := s.Explicit(f); ok {
+			t.Errorf("nothing is configured for %s", f)
+		}
 	}
-	s.Set("", Current)
-	if got := s.For(FeatureMark); got != Current {
-		t.Errorf("default = %q, want current", got)
+	s.Set("", All)
+	if got, ok := s.Explicit(FeatureMark); got != All || !ok {
+		t.Errorf("default = %q (%v), want all", got, ok)
 	}
 	s.Set(FeatureMark, Workspaces)
 	if got := s.For(FeatureMark); got != Workspaces {
 		t.Errorf("feature = %q, want workspaces", got)
 	}
 	s.Set(FeatureMark, "") // inherit
-	if got := s.For(FeatureMark); got != Current {
-		t.Errorf("after inherit = %q, want current", got)
+	if got := s.For(FeatureMark); got != All {
+		t.Errorf("after inherit = %q, want all", got)
 	}
 	// An unknown value is skipped, not used.
 	s.Set(FeatureMark, "future-kind")
-	if got := s.For(FeatureMark); got != Current {
-		t.Errorf("unknown feature value = %q, want current", got)
+	if got := s.For(FeatureMark); got != All {
+		t.Errorf("unknown feature value = %q, want all", got)
 	}
 	s.Set("", "")
 	s.Set(FeatureMark, "")

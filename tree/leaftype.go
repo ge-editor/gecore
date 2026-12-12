@@ -6,7 +6,7 @@ type LeafContext struct {
 	CancelManager *gecore.EventCancelManager
 }
 
-// Leaf を生成・複製するための Factory + Policy の集合
+// LeafType is a set of factory and policy methods for creating and duplicating a Leaf.
 type LeafType interface {
 	NewLeaf() Leaf
 

@@ -17,22 +17,12 @@ func Candidates(commands []ExCommand) []ExCommand {
 		}
 
 		// Keep the first command for each name: callers order nearest first.
-		// names := append([]string{cmd.Name()}, cmd.Aliases()...)
-		shadowed := false
-		//for _, name := range names {
 		if seen[cmd.Name()] {
-			shadowed = true
-			break
-		}
-		//}
-		if shadowed {
 			continue
 		}
 
 		result = append(result, cmd)
-		//for _, name := range names {
 		seen[cmd.Name()] = true
-		//}
 	}
 	return result
 }
@@ -70,10 +60,5 @@ func matchesName(cmd ExCommand, name string) bool {
 	if strings.EqualFold(cmd.Name(), name) {
 		return true
 	}
-	/* for _, alias := range cmd.Aliases() {
-		if strings.EqualFold(alias, name) {
-			return true
-		}
-	} */
 	return false
 }

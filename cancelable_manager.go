@@ -8,8 +8,8 @@ import (
 
 type Cancelable interface {
 	Cancel()        // Ctrl-G
-	IsActive() bool // 今キャンセル対象か
-	Priority() int  // 小さいほど優先（0 が最優先）
+	IsActive() bool // whether it is currently a target for cancellation
+	Priority() int  // lower values come first (0 is the highest priority)
 }
 
 type CancelManagerStruct struct {
@@ -22,25 +22,16 @@ func CancelManager() *CancelManagerStruct {
 	return cancelManager
 }
 
-// Manager を Cancelable として登録する
-// Cancelable = Manager
-// Session = 状態
-// Popupmenu / Editorleaf = 部品
-// Cancel / Close / Dispatch 集約点は CancelManager
+// Register registers a manager as a Cancelable.
+// Cancelable = manager
+// Session = state
+// Popupmenu / Editorleaf = components
+// CancelManager is the single point that aggregates Cancel / Close / Dispatch.
 func (m *CancelManagerStruct) Register(c Cancelable) {
 	if c == nil {
 		return
 	}
 
-	/*
-		// 重複登録防止
-		for _, v := range m.list {
-			if v == c {
-				return
-			}
-		}
-	*/
-	// 重複登録防止
 	if slices.Contains(m.list, c) {
 		return
 	}
@@ -57,69 +48,23 @@ func (m *CancelManagerStruct) Unregister(c Cancelable) {
 	}
 }
 
-func (m *CancelManagerStruct) CancelTop() bool {
-	if len(m.list) == 0 {
-		return false
-	}
-
-	alive := make([]Cancelable, 0, len(m.list))
-
-	// ① 掃除しながら有効なものを集める
-	for _, c := range m.list {
-		if c == nil {
-			continue
-		}
-		if c.IsActive() {
-			alive = append(alive, c)
-		}
-	}
-
-	// list を掃除済みに更新
-	m.list = alive
-
-	if len(alive) == 0 {
-		return false
-	}
-
-	// ② 優先度でソート
-	sort.SliceStable(alive, func(i, j int) bool {
-		return alive[i].Priority() < alive[j].Priority()
-	})
-
-	// ③ 最優先だけ Cancel
-	alive[0].Cancel()
-
-	// ④ Cancel 後にも掃除（Cancel 内で active=false になる想定）
-	clean := alive[:0]
-	for _, c := range alive {
-		if c.IsActive() {
-			clean = append(clean, c)
-		}
-	}
-	m.list = clean
-
-	return true
-}
-
 func (m *CancelManagerStruct) CancelAll() {
-	// Priority 昇順でソート（小さいものから順に Cancel）
+	// Sort by ascending Priority (cancel the lowest values first)
 	sort.SliceStable(m.list, func(i, j int) bool {
 		return m.list[i].Priority() < m.list[j].Priority()
 	})
 
-	// 新しいスライスに残す要素だけ集める
-	//newList := m.list[:0]
+	// Collect only the elements to keep into a new slice
 	newList := []Cancelable{}
 
 	for _, it := range m.list {
 		if it != nil && it.IsActive() {
 			it.Cancel()
-			// Priority で残すかどうか判定する方法も考えられる
-			newList = append(newList, it) // Cancel できたら残す
+			// Deciding whether to keep it by Priority is another possible approach
+			newList = append(newList, it) // keep it once it has been canceled
 		}
 	}
 
+	// Do not empty m.list: it contains singletons
 	m.list = newList
-	// シングルトンがあるので削除してはいけない
-	// m.list = m.list[:0]
 }

@@ -27,7 +27,6 @@ type QuittingMode struct {
 
 func NewQuittingMode(mm *mode.Manager, key func(*keychord.RootNode, *QuittingMode)) *QuittingMode {
 	resolver := gecore.QuitGuardManager.CurrentQuitGuardResolver()
-	// gelog.Info("CurrentQuitGuardResolver", resolver)
 	if resolver == nil {
 		return nil
 	}
@@ -47,7 +46,6 @@ func NewQuittingMode(mm *mode.Manager, key func(*keychord.RootNode, *QuittingMod
 
 func (qm *QuittingMode) Name() string {
 	return "QuittingMode"
-	//return m.CloseGuard.Name()
 }
 
 func (qm *QuittingMode) Keys() *keychord.RootNode {
@@ -95,8 +93,7 @@ func quittingUsage() []string {
 }
 
 func (qm *QuittingMode) Draw(ctx context.Context) {
-	// 呼び出し不要
-	// qm.QuitGuardResolver.Draw()
+	// Nothing to draw (QuitGuardResolver.Draw is not called)
 }
 
 // return Mode interface

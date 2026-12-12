@@ -4,9 +4,11 @@ package pathscope
 // so this package does not depend on workspace.
 type Resolver func(Kind) *Matcher
 
-// Session is the temporary scope of one mode (the Mark mode). It starts from
-// the setting of the workspace, can be changed while the mode is open, and is
-// dropped with the mode: it never writes back to the workspace.
+// Session is the scope of one mode while it is open (the Mark list,
+// recent-open). It starts from the kind of the workspace, can be changed while
+// the mode is open, and is dropped with the mode. The Session itself never
+// writes back to the workspace; the caller decides whether a changed kind is
+// kept (workspace.Workspace.SetSessionScope).
 type Session struct {
 	kind    Kind
 	resolve Resolver

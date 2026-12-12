@@ -7,13 +7,10 @@ import (
 	"slices"
 
 	"github.com/ge-editor/gecore/screen"
-	"github.com/ge-editor/gelog"
 )
 
-// Context Root に名を変更 2026-01-24 Sat
-
-// RootTree の所有者は roottrees.go の RootTrees。
-// 以下は「現在表示中の RootTree」への互換アクセサ。
+// RootTrees in roottrees.go owns the RootTree.
+// The following are compatibility accessors for the RootTree currently displayed.
 func GetRootTree() *Tree {
 	rt := currentRoot.Load()
 	if rt == nil {
@@ -103,7 +100,7 @@ type Tree struct {
 	bottom *Tree
 
 	split float32
-	// maximize 前の split を保存する (splitSaved が true の間のみ有効)
+	// split saved before maximizing (valid only while splitSaved is true)
 	savedSplit float32
 	splitSaved bool
 	// restoreActive is populated from a saved LayoutNode.Active marker.
@@ -116,10 +113,6 @@ type Tree struct {
 
 func (tr *Tree) Parent() *Tree {
 	return tr.parent
-}
-
-func (tr *Tree) SetLeaf(leaf Leaf) {
-	tr.leaf = leaf
 }
 
 func (tr *Tree) GetLeaf() Leaf {
@@ -182,9 +175,6 @@ func (tr *Tree) Draw(ctx context.Context) bool {
 	}
 }
 
-func (tr *Tree) UniversalCancel() {
-}
-
 func (tr *Tree) ForEachLeaf(fn func(Leaf) bool) bool {
 	if tr.left != nil {
 		if !tr.left.ForEachLeaf(fn) {
@@ -201,35 +191,7 @@ func (tr *Tree) ForEachLeaf(fn func(Leaf) bool) bool {
 	return fn(tr.leaf)
 }
 
-/*
-// A
-func GetLeafTypeByRegisterName(name string) []Leaf {
-	leaves := []Leaf{}
-	collectLeaves(leaves, rootTree, name)
-	return leaves
-}
-
-func collectLeaves(leaves []Leaf, tr *Tree, name string) {
-	if tr.left != nil {
-		collectLeaves(leaves, tr.left, name)
-		collectLeaves(leaves, tr.right, name)
-	} else if tr.top != nil {
-		collectLeaves(leaves, tr.top, name)
-		collectLeaves(leaves, tr.bottom, name)
-	} else {
-		if tr.leaf.LeafType().Name() == name {
-			leaves = append(leaves, tr.leaf)
-		}
-	}
-}
-*/
-
-/* func (tr *Tree) Type() overlay.OverlayType {
-	return overlay.OverlayFlow
-}
-*/
-
-// tree の高さは、Overlay の残り全てを使用するので意味を持たない
+// RequiredHeight is meaningless for a tree: it uses all the height the overlays leave.
 func (tr *Tree) RequiredHeight() int {
 	return -1
 }
@@ -241,15 +203,8 @@ func (tr *Tree) Resize(rect screen.Rect) {
 	if tr.left != nil {
 		// horizontal split, use 'w'
 		w := rect.Width
-		/*
-			if w > 0 {
-				// reserve one line for splitter, if we have one line
-				w--
-			}
-		*/
 		lw := int(float32(w) * tr.split)
 		rw := w - lw
-		// gelog.Info("v.Rect, rect %v %v, lw,rw %d,%d", tr.Rect, rect, lw, rw)
 		tr.left.Resize(screen.Rect{X: rect.X, Y: rect.Y, Width: lw, Height: rect.Height})
 		tr.right.Resize(screen.Rect{X: rect.X + lw /* + 1 */, Y: rect.Y, Width: rw, Height: rect.Height})
 	} else if tr.top != nil {
@@ -262,7 +217,6 @@ func (tr *Tree) Resize(rect screen.Rect) {
 		tr.top.Resize(screen.Rect{X: rect.X, Y: rect.Y, Width: rect.Width, Height: th})
 		tr.bottom.Resize(screen.Rect{X: rect.X, Y: rect.Y + th, Width: rect.Width, Height: bh})
 	} else {
-		// s := screen.Get()
 		tr.leaf.Resize( /* s.Width, s.Height, */ rect)
 	}
 }
@@ -274,13 +228,11 @@ func (tr *Tree) newLeaf(direction string) Leaf {
 	if !ok {
 
 	}
-	// gelog.Debug("tr", tr, "tr.GetLeaf()", tr.GetLeaf())
 	return v.NewSiblingLeaf(direction, tr.GetLeaf()) // New Leaf
 }
 
 // Split Tree. Set new Active Tree to active.
 func (tr *Tree) SplitVertically() {
-	gelog.Debug("tr", tr)
 	tr.top = &Tree{
 		parent: tr,
 		leaf:   tr.leaf,
@@ -314,13 +266,11 @@ func (tr *Tree) SplitHorizontally() {
 }
 
 func (tr *Tree) InsertTop(target *Tree) (*Tree, *Tree) {
-	// target := tr.parent
-	// target := GetRootTree()
 	if target == nil {
 		return nil, nil
 	}
 
-	// target の現在の中身を新しい bottom に退避する。
+	// Move target's current contents to the new bottom.
 	bottom := &Tree{
 		parent: target,
 		left:   target.left,
@@ -340,7 +290,7 @@ func (tr *Tree) InsertTop(target *Tree) (*Tree, *Tree) {
 		bottom.bottom.parent = bottom
 	}
 
-	// target 自身を新しい vertical split node に変身させる。
+	// Turn target itself into the new vertical split node.
 	target.left = nil
 	target.right = nil
 	target.top = &Tree{
@@ -358,13 +308,11 @@ func (tr *Tree) InsertTop(target *Tree) (*Tree, *Tree) {
 }
 
 func (tr *Tree) InsertBottom(target *Tree) (*Tree, *Tree) {
-	// target := tr.parent
-	// target := GetRootTree()
 	if target == nil {
 		return nil, nil
 	}
 
-	// target の現在の中身を新しい top に退避する。
+	// Move target's current contents to the new top.
 	top := &Tree{
 		parent: target,
 		left:   target.left,
@@ -384,7 +332,7 @@ func (tr *Tree) InsertBottom(target *Tree) (*Tree, *Tree) {
 		top.bottom.parent = top
 	}
 
-	// target 自身を新しい vertical split node に変身させる。
+	// Turn target itself into the new vertical split node.
 	target.left = nil
 	target.right = nil
 	target.top = top
@@ -402,13 +350,11 @@ func (tr *Tree) InsertBottom(target *Tree) (*Tree, *Tree) {
 }
 
 func (tr *Tree) InsertRight(target *Tree) (*Tree, *Tree) {
-	// target := tr.parent
-	// target := GetRootTree()
 	if target == nil {
 		return nil, nil
 	}
 
-	// target の現在の中身を新しい left に退避する。
+	// Move target's current contents to the new left.
 	left := &Tree{
 		parent: target,
 		left:   target.left,
@@ -428,7 +374,7 @@ func (tr *Tree) InsertRight(target *Tree) (*Tree, *Tree) {
 		left.bottom.parent = left
 	}
 
-	// target 自身を新しい horizontal split node に変身させる。
+	// Turn target itself into the new horizontal split node.
 	target.left = left
 	target.right = &Tree{
 		parent: target,
@@ -446,13 +392,11 @@ func (tr *Tree) InsertRight(target *Tree) (*Tree, *Tree) {
 }
 
 func (tr *Tree) InsertLeft(target *Tree) (*Tree, *Tree) {
-	// target := tr.parent
-	// target := GetRootTree()
 	if target == nil {
 		return nil, nil
 	}
 
-	// target の現在の中身を新しい right に退避する。
+	// Move target's current contents to the new right.
 	right := &Tree{
 		parent: target,
 		left:   target.left,
@@ -472,7 +416,7 @@ func (tr *Tree) InsertLeft(target *Tree) (*Tree, *Tree) {
 		right.bottom.parent = right
 	}
 
-	// target 自身を新しい horizontal split node に変身させる。
+	// Turn target itself into the new horizontal split node.
 	target.left = &Tree{
 		parent: target,
 		leaf:   tr.newLeaf("left"),
@@ -489,15 +433,16 @@ func (tr *Tree) InsertLeft(target *Tree) (*Tree, *Tree) {
 	return target.left, target.right
 }
 
-// 最大化時に、押しつぶされる側へ最低限残すセル数
+// Minimum number of cells left to the squeezed side when maximizing
 const minOtherCells = 1
 
 // maximize-active-window
-// active leaf から root までの経路上の分割比を ratio (例: 0.99) に寄せ、
-// それ以外の leaf を最小化する。元の split は初回のみ保存する。
+// MaximizeActive moves the split ratios on the path from the active leaf to the
+// root toward ratio (e.g. 0.99) and minimizes the other leaves. The original
+// splits are saved only on the first call.
 func (tr *Tree) MaximizeActive(ratio float32) {
 	active := GetActiveTree()
-	if active == nil || active.parent == nil { // 単一 view なら何もしない
+	if active == nil || active.parent == nil { // nothing to do for a single view
 		return
 	}
 	if ratio < 0 {
@@ -509,13 +454,13 @@ func (tr *Tree) MaximizeActive(ratio float32) {
 
 	child := active
 	for p := child.parent; p != nil; child, p = p, p.parent {
-		// 連続して呼ばれても、最初の(本来の) split を保持する
+		// Keep the first (original) split even when called repeatedly
 		if !p.splitSaved {
 			p.savedSplit = p.split
 			p.splitSaved = true
 		}
 
-		// 反対側に最低 minOtherCells を残す (0 サイズの leaf を避ける)
+		// Leave at least minOtherCells on the other side (avoid zero-size leaves)
 		size := p.Rect.Height
 		if p.left != nil {
 			size = p.Rect.Width
@@ -527,7 +472,7 @@ func (tr *Tree) MaximizeActive(ratio float32) {
 			}
 		}
 
-		// split は left/top の割合なので、active が right/bottom 側なら反転する
+		// split is the left/top fraction, so invert it when active is on the right/bottom side
 		if child == p.right || child == p.bottom {
 			r = 1 - r
 		}
@@ -538,7 +483,7 @@ func (tr *Tree) MaximizeActive(ratio float32) {
 }
 
 // restore-window-sizes
-// MaximizeActive で保存した split を全ノードに復元する。
+// RestoreSplits restores the splits saved by MaximizeActive on all nodes.
 func (tr *Tree) RestoreSplits() {
 	root := GetRootTree()
 	if root == nil {
@@ -562,7 +507,7 @@ func (tr *Tree) restoreSplits() {
 	}
 }
 
-// 最大化されているか
+// IsMaximized reports whether a window is maximized.
 func (tr *Tree) IsMaximized() bool {
 	maximized := false
 	var walk func(*Tree)
@@ -583,7 +528,7 @@ func (tr *Tree) IsMaximized() bool {
 	return maximized
 }
 
-// トグル用 (最大化中なら復元、そうでなければ最大化)
+// ToggleMaximizeActive restores if maximized, and maximizes otherwise.
 func (tr *Tree) ToggleMaximizeActive(ratio float32) {
 	if tr.IsMaximized() {
 		tr.RestoreSplits()
@@ -765,11 +710,6 @@ func (tr *Tree) DeleteWindow() {
 	GetActiveTree().parent.bottom = sib.bottom
 	// GetActiveTree().parent.split = sib.split // The size is the same as the parent size.
 	GetActiveTree().parent.leaf = sib.leaf
-	/*
-		if GetActiveTree().parent.leaf != nil {
-			(*GetActiveTree().parent.leaf).SetParentTree(GetActiveTree().parent)
-		}
-	*/
 
 	if GetActiveTree().parent.left != nil {
 		GetActiveTree().parent.left.parent = sib.parent
@@ -808,20 +748,20 @@ func (tr *Tree) replaceWith(sib *Tree) {
 	}
 }
 
-// removeLeaf は target を木から取り除き、sibling を親に昇格させる。
-// root ポインタは維持される。
+// removeLeaf removes target from the tree and promotes its sibling to the parent.
+// The root pointer is kept.
 func (tr *Tree) removeLeaf(target Leaf) {
 	if tr == nil || tr.leaf != nil {
 		return
 	}
 
-	if tr.left != nil { // 左右分割
+	if tr.left != nil { // left/right split
 		if tr.left.leaf == target {
-			tr.replaceWith(tr.right) // 左を削除 → 右を昇格
+			tr.replaceWith(tr.right) // remove left → promote right
 			return
 		}
 		if tr.right.leaf == target {
-			tr.replaceWith(tr.left) // 右を削除 → 左を昇格
+			tr.replaceWith(tr.left) // remove right → promote left
 			return
 		}
 		tr.left.removeLeaf(target)
@@ -829,13 +769,13 @@ func (tr *Tree) removeLeaf(target Leaf) {
 		return
 	}
 
-	if tr.top != nil { // 上下分割
+	if tr.top != nil { // top/bottom split
 		if tr.top.leaf == target {
-			tr.replaceWith(tr.bottom) // 上を削除 → 下を昇格
+			tr.replaceWith(tr.bottom) // remove top → promote bottom
 			return
 		}
 		if tr.bottom.leaf == target {
-			tr.replaceWith(tr.top) // 下を削除 → 上を昇格
+			tr.replaceWith(tr.top) // remove bottom → promote top
 			return
 		}
 		tr.top.removeLeaf(target)
@@ -843,7 +783,7 @@ func (tr *Tree) removeLeaf(target Leaf) {
 	}
 }
 
-// findTreeForLeaf は指定 leaf を持っている Tree ノードを返す。
+// findTreeForLeaf returns the Tree node that holds the given leaf.
 func (tr *Tree) findTreeForLeaf(target Leaf) *Tree {
 	if tr == nil {
 		return nil
@@ -889,7 +829,7 @@ func deleteOtherWindows(targets, excludes []string) bool {
 	if active == nil || root == nil {
 		return false
 	}
-	// すでに単一なら何もしない
+	// Nothing to do if there is already a single leaf
 	if root.leaf != nil {
 		return false
 	}
@@ -908,7 +848,7 @@ func deleteOtherWindows(targets, excludes []string) bool {
 		return false
 	}
 
-	// 1. 閉じる対象を先に収集（走査中に木を変えない）
+	// 1. Collect the leaves to close first (do not modify the tree while walking it)
 	var toClose []Leaf
 	root.ForEachLeaf(func(l Leaf) bool {
 		if l == keep {
@@ -919,11 +859,11 @@ func deleteOtherWindows(targets, excludes []string) bool {
 			name = lt.Name()
 		}
 
-		// targets が指定されている場合、含まれていなければ閉じない
+		// If targets are given, do not close leaves that are not among them
 		if len(targets) > 0 && !contains(targets, name) {
 			return true
 		}
-		// excludes に含まれていれば閉じない
+		// Do not close leaves listed in excludes
 		if len(excludes) > 0 && contains(excludes, name) {
 			return true
 		}
@@ -932,177 +872,25 @@ func deleteOtherWindows(targets, excludes []string) bool {
 		return true
 	})
 
-	// 2. 収集した leaf を順に削除（リソース解放 + 木の再構成）
+	// 2. Remove the collected leaves one by one (release resources + restructure the tree)
 	for _, l := range toClose {
 		cleanupAfterCloseLeaf(l)
 		root.removeLeaf(l)
 	}
 
-	// 3. keep が乗っているノードを探して active にする
-	//    （昇格で元の active ノードが消えている可能性があるため）
+	// 3. Find the node holding keep and make it active
+	//    (the original active node may have disappeared through promotion)
 	if at := root.findTreeForLeaf(keep); at != nil {
 		SetActiveTree(at)
 	} else {
-		// 念のため
+		// Just in case
 		SetActiveTree(root)
 	}
 
 	return true
 }
 
-// 失敗
-// delete-other-windows
-// C-x 1
-// Kill all views but active
-// root.leaf.LeafType().Name() == targets
-// root.leaf.LeafType().Name() == excludes
-/* func (tr *Tree) DeleteOtherWindows__(targets, excludes []string) {
-	active := GetActiveTree()
-	root := GetRootTree()
-	if active == nil || root == nil {
-		return
-	}
-	// Do nothing if it is already a single view
-	if root.leaf != nil {
-		return
-	}
-
-	// Save the leaf to keep
-	keep := active.leaf
-	if keep == nil {
-		return
-	}
-
-	// Helper function to check if the slice contains the target string
-	contains := func(list []string, target string) bool {
-		for _, v := range list {
-			if v == target {
-				return true
-			}
-		}
-		return false
-	}
-
-	// 再帰的に不要なリーフを削除し、空になった枝を畳む（縮約する）ヘルパー関数
-	var prune func(t *Tree) bool
-	prune = func(t *Tree) bool {
-		if t == nil {
-			return false
-		}
-
-		// リーフの場合
-		if t.leaf != nil {
-			if t.leaf == keep {
-				return false // 残す
-			}
-
-			name := t.leaf.LeafType().Name()
-
-			// Target check: 指定されたターゲットに含まれない場合は残す（閉じない）
-			if len(targets) > 0 && !contains(targets, name) {
-				return false
-			}
-
-			// Exclude check: 除外リストに含まれている場合は残す（閉じない）
-			if len(excludes) > 0 && contains(excludes, name) {
-				return false
-			}
-
-			// 削除対象のウィンドウを閉じる
-			cleanupAfterCloseLeaf(t.leaf)
-			return true // このリーフが削除され、空になったことを通知
-		}
-
-		// 左右分割の場合
-		if t.left != nil && t.right != nil {
-			leftDeleted := prune(t.left)
-			rightDeleted := prune(t.right)
-
-			if leftDeleted && rightDeleted {
-				t.left = nil
-				t.right = nil
-				return true
-			} else if leftDeleted {
-				*t = *t.right // 左が消えたので右を昇格
-				return false
-			} else if rightDeleted {
-				*t = *t.left // 右が消えたので左を昇格
-				return false
-			}
-			return false
-		}
-
-		// 上下分割の場合
-		if t.top != nil && t.bottom != nil {
-			topDeleted := prune(t.top)
-			bottomDeleted := prune(t.bottom)
-
-			if topDeleted && bottomDeleted {
-				t.top = nil
-				t.bottom = nil
-				return true
-			} else if topDeleted {
-				*t = *t.bottom // 上が消えたので下を昇格
-				return false
-			} else if bottomDeleted {
-				*t = *t.top // 下が消えたので上を昇格
-				return false
-			}
-			return false
-		}
-
-		return false
-	}
-
-	// ツリー全体の整理を実行
-	prune(root)
-
-	SetActiveTree(active)
-	root.Resize(screen.Get().RootRect())
-} */
-
-// delete-other-windows
-// C-x 1
-// Kill all views but active
-/* func (tr *Tree) DeleteOtherWindows_original() {
-	active := GetActiveTree()
-	root := GetRootTree()
-	if active == nil || root == nil {
-		return
-	}
-	// すでに単一 view なら何もしない
-	if root.leaf != nil {
-		return
-	}
-
-	// 残す leaf を退避する
-	keep := active.leaf
-	if keep == nil {
-		return
-	}
-
-	// 他の leaf を破棄する
-	root.ForEachLeaf(func(l Leaf) bool {
-		if l != keep {
-			cleanupAfterCloseLeaf(l)
-		}
-		return true
-	})
-
-	// keep 以外の leaf が消える
-	root.left = nil
-	root.right = nil
-	root.top = nil
-	root.bottom = nil
-	root.split = 0
-	root.leaf = keep
-
-	SetActiveTree(root)
-	root.Resize(screen.Get().RootRect())
-}
-*/
-
-// 破棄対象の leaf に後始末が必要な場合のみ実装する
+// cleanupAfterCloseLeaf is implemented only for leaves that need cleanup when discarded.
 func cleanupAfterCloseLeaf(l Leaf) {
 	if l == nil {
 		return

@@ -19,19 +19,14 @@ type LayoutNode struct {
 	Ratio     float32 `json:"ratio,omitempty"`
 	// SplitSaved is true while the split is maximized (Tree.splitSaved).
 	// Ratio is then the maximized ratio and SavedRatio the one to restore.
-	SplitSaved bool            `json:"splitSaved,omitempty"`
-	SavedRatio float32         `json:"savedRatio,omitempty"`
-	Children   []*LayoutNode   `json:"children,omitempty"`
-	LeafType   string          `json:"leafType,omitempty"`
+	SplitSaved bool          `json:"splitSaved,omitempty"`
+	SavedRatio float32       `json:"savedRatio,omitempty"`
+	Children   []*LayoutNode `json:"children,omitempty"`
+	LeafType   string        `json:"leafType,omitempty"`
 	// Active marks the leaf that was the RootTree's active window
 	// (RootTreeStruct.Active) when the layout was saved.
-	Active bool `json:"active,omitempty"`
-	Data       json.RawMessage `json:"data,omitempty"`
-}
-
-// MarshalLayout exports a tree's layout and optional per-leaf data.
-func (tr *Tree) MarshalLayout() (*LayoutNode, error) {
-	return tr.MarshalLayoutWithActive(nil)
+	Active bool            `json:"active,omitempty"`
+	Data   json.RawMessage `json:"data,omitempty"`
 }
 
 // MarshalLayoutWithActive exports a tree's layout and marks active as the

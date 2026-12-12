@@ -6,5 +6,5 @@ type Candidate struct {
 	// Description    string
 	Command        ExCommand
 	MatchedIndexes []int
-	Score          int
+	Score          int // the rank of the match (utils.MatchRank): smaller is better
 }

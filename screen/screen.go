@@ -2,6 +2,7 @@ package screen
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 
@@ -26,7 +27,7 @@ func Get() *Screen {
 		var err error
 		screen, err = newScreen()
 		if err != nil {
-			fmt.Println(err)
+			fmt.Fprintln(os.Stderr, err)
 		}
 	})
 	return screen
@@ -121,7 +122,7 @@ func fillRect(scr cellScreen, bounds, dest Rect, r rune, style tcell.Style) {
 	step := utils.RuneWidth(r)
 	if step < 1 {
 		step = 1
-	} // 最低1幅を保証
+	} // guarantee a width of at least 1
 
 	startY := dest.Y
 	endY := dest.Y + dest.Height - 1
@@ -129,30 +130,33 @@ func fillRect(scr cellScreen, bounds, dest Rect, r rune, style tcell.Style) {
 	endX := dest.X + dest.Width - 1
 
 	for y := startY; y <= endY; y++ {
-		// --- 左端のクリーンアップ ---
-		// startX に書き込むことで、startX-1 にある幅2の文字の右半分が消えるのを防ぐ
+		// --- Left edge cleanup ---
+		// Writing at startX would remove the right half of a width-2 character at startX-1,
+		// so blank that character to avoid leaving half of it behind
 		if _, st, w := scr.Get(startX-1, y); w == 2 {
 			scr.SetContent(startX-1, y, ' ', nil, st)
 		}
 
-		// --- 右端のクリーンアップ ---
-		// endX から始まる幅2の文字は、右半分が endX+1 (dest の外) にある。
-		// endX を空白にしたあと、endX+1 に右半分が残っていれば、それも空白にして、
-		// 文字が分断されるのを防ぐ。
-		// (endX, y+1 ではない: 下の行は、すでに描画済みかもしれない)
+		// --- Right edge cleanup ---
+		// A width-2 character starting at endX has its right half at endX+1 (outside dest).
+		// After blanking endX, if the right half remains at endX+1, blank it too so that
+		// the character is not split.
+		// (Not (endX, y+1): the row below may already have been drawn.)
 		//
-		// 右半分が残っているのは、endX+1 が空白 (または 0) で、その文字と同じ
-		// スタイルのときだけ。それ以外は、右半分ではなく、すでに描画された
-		// 文字である。行番号の帯を、テキストの後で塗ることがある
-		// (drawLineNumber)。そのとき endX+1 はテキスト領域の先頭の桁で、もう
-		// 描画済みである。
-		//   - スタイルが違う: 古い文字のスタイルの空白で上書きすると、popupmenu が
-		//     全角文字を帯とテキストの境目に描いていた場合に、閉じた後も反転した
-		//     空白が残り、行頭の文字が消える。
-		//   - スタイルが同じ: 開いたファイルの行番号の桁数が変わると、前の
-		//     ファイルのテキストの全角文字が帯の端に残る。その文字と、新しい行頭の
-		//     文字が同じスタイル (既定の色など) のとき、行頭の文字が消える。
-		//     文字が描かれていれば、スタイルが同じでも右半分ではない。
+		// The right half remains only when endX+1 is blank (or 0) and has the same
+		// style as that character. Anything else is not a right half but a character
+		// that has already been drawn. The line-number band is sometimes painted
+		// after the text (drawLineNumber); then endX+1 is the first column of the
+		// text area and has already been drawn.
+		//   - Different style: overwriting it with a blank in the old character's style
+		//     leaves a reversed blank after a popupmenu that drew a full-width character
+		//     on the border between the band and the text is closed, and the character
+		//     at the start of the row disappears.
+		//   - Same style: when the number of line-number digits changes for the opened
+		//     file, a full-width character from the previous file's text remains at the
+		//     edge of the band. When it and the new first character of the row have the
+		//     same style (such as the default colors), the first character disappears.
+		//     If a character has been drawn there, it is not a right half even with the same style.
 		if _, st, w := scr.Get(endX, y); w == 2 {
 			text, next, _ := scr.Get(endX+1, y)
 			scr.SetContent(endX, y, ' ', nil, style)
@@ -161,9 +165,9 @@ func fillRect(scr cellScreen, bounds, dest Rect, r rune, style tcell.Style) {
 			}
 		}
 
-		// --- メインの描画ループ ---
+		// --- Main drawing loop ---
 		for x := startX; x <= endX; {
-			// 残りの幅が step 未満なら、文字を置けないので空白で埋める
+			// If the remaining width is less than step, the character does not fit, so fill with blanks
 			if x+step-1 > endX {
 				scr.SetContent(x, y, ' ', nil, style)
 				x++
@@ -171,7 +175,7 @@ func fillRect(scr cellScreen, bounds, dest Rect, r rune, style tcell.Style) {
 			}
 
 			scr.SetContent(x, y, r, nil, style)
-			x += step // 文字幅分だけ進める
+			x += step // advance by the character width
 		}
 	}
 }

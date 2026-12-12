@@ -18,10 +18,10 @@ func (t *fakeLeafType) NewLeaf() Leaf { return &fakeLeaf{lt: t} }
 func (t *fakeLeafType) NewSiblingLeaf(direction string, leaf Leaf) Leaf {
 	return &fakeLeaf{lt: t}
 }
-func (t *fakeLeafType) RealName() string                       { return "fake" }
-func (t *fakeLeafType) Name() string                           { return t.name }
-func (t *fakeLeafType) SetRegisteredName(n string)             { t.name = n }
-func (t *fakeLeafType) SetCtx(*LeafContext)                    {}
+func (t *fakeLeafType) RealName() string                          { return "fake" }
+func (t *fakeLeafType) Name() string                              { return t.name }
+func (t *fakeLeafType) SetRegisteredName(n string)                { t.name = n }
+func (t *fakeLeafType) SetCtx(*LeafContext)                       {}
 func (t *fakeLeafType) CancelManager() *gecore.EventCancelManager { return nil }
 func (t *fakeLeafType) DispatchLeafRequest(destination, behavior string, flag OpenerFlag, data any, f func(handled bool, err error)) {
 }
@@ -31,14 +31,14 @@ type fakeLeaf struct {
 	active bool
 }
 
-func (l *fakeLeaf) LeafType() LeafType            { return l.lt }
-func (l *fakeLeaf) Resize(screen.Rect)            {}
-func (l *fakeLeaf) Draw(context.Context) bool     { return false }
-func (l *fakeLeaf) Kill(Leaf, bool) Leaf          { return nil }
-func (l *fakeLeaf) Active(a bool)                 { l.active = a }
-func (l *fakeLeaf) Resume()                       {}
-func (l *fakeLeaf) Init()                         {}
-func (l *fakeLeaf) WillClose()                    {}
+func (l *fakeLeaf) LeafType() LeafType              { return l.lt }
+func (l *fakeLeaf) Resize(screen.Rect)              {}
+func (l *fakeLeaf) Draw(context.Context) bool       { return false }
+func (l *fakeLeaf) Kill(Leaf, bool) Leaf            { return nil }
+func (l *fakeLeaf) Active(a bool)                   { l.active = a }
+func (l *fakeLeaf) Resume()                         {}
+func (l *fakeLeaf) Init()                           {}
+func (l *fakeLeaf) WillClose()                      {}
 func (l *fakeLeaf) Commands() []excommand.ExCommand { return nil }
 func (l *fakeLeaf) DispatchKey(ev tcell.EventKey) (string, keychord.KeyDispatchTransition) {
 	var t keychord.KeyDispatchTransition

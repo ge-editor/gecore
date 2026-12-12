@@ -111,8 +111,9 @@ type Entry struct {
 }
 
 var (
-	workspaces []*Workspace
-	closeHooks []func(*Workspace)
+	workspaces  []*Workspace
+	closeHooks  []func(*Workspace)
+	attachHooks []func(*Workspace, *tree.RootTreeStruct)
 )
 
 // OnClose registers fn to be called while a workspace is being closed,
@@ -120,6 +121,15 @@ var (
 // (For example, to shut down the language servers of its directories.)
 func OnClose(fn func(*Workspace)) {
 	closeHooks = append(closeHooks, fn)
+}
+
+// OnAttach registers fn to be called when a RootTree gets its workspace
+// (Attach: a RootTree created by NewRootTree, restored by LoadFile, or
+// adopted at startup). Its panes may have been made before (a layout is
+// restored before it is attached), so fn can set up what depends on the
+// workspace of a pane. (For example, the scope of an explorer pane.)
+func OnAttach(fn func(*Workspace, *tree.RootTreeStruct)) {
+	attachHooks = append(attachHooks, fn)
 }
 
 // All returns the registered workspaces.
@@ -534,6 +544,9 @@ func (w *Workspace) Attach(rt *tree.RootTreeStruct) error {
 	rt.Owner = w
 	tree.AddRootTree(rt)
 	w.RootTrees = append(w.RootTrees, rt)
+	for _, fn := range attachHooks {
+		fn(w, rt)
+	}
 	return nil
 }
 

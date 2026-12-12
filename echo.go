@@ -69,12 +69,6 @@ type chainStruct struct {
 	usage      bool
 }
 
-/* func (c *chainStruct) ShowCursor(b bool) *chainStruct {
-	c.isShowCursor = b
-	return c
-}
-*/
-
 func (c *chainStruct) WithStyle(f tcell.Style) *chainStruct {
 	if c.echo != nil {
 		list := c.echo.textArray
@@ -95,15 +89,12 @@ func (e *EchoStruct) RequiredHeight() int {
 
 // Overlay interface
 func (e *EchoStruct) IsActive() bool {
-	// The minibuffer and echo line are mutually exclusive and are never displayed simultaneously.
-	// return len(e.textArray) > 0
-
 	// Always displayed
 	return true
 }
 
 func (e *EchoStruct) Resize(overlayRect screen.Rect) {
-	// 計算は overlay.Layout が行う
+	// The calculation is done by overlay.Layout
 	e.overlayRect = overlayRect
 }
 
@@ -117,14 +108,6 @@ func (e *EchoStruct) Draw(ctx context.Context) bool {
 	for _, c := range layoutEcho(e.overlayRect.Width, e.usage, e.textArray) {
 		scr.DrawString(c.x, e.overlayRect.Y, c.width, c.text, *e.styleFor(c.style))
 	}
-
-	/*
-		if e.chain.isShowCursor {
-			w := utils.WidthOnScreen([]byte(s))
-			screen.ShowCursor(w, e.overlayRect.Y+e.overlayRect.Height-1)
-			e.chain.isShowCursor = false
-		}
-	*/
 
 	// The text has been shown: the next input of the user clears it
 	// (ClearShown). The usage is kept.
@@ -155,13 +138,9 @@ func (e *EchoStruct) Clear() {
 	e.textArray = e.textArray[:0]
 	e.chain.styleStart = 0
 	e.chain.styleEnd = 0
-	// e.chain.isShowCursor = false
 }
 
-func (e *EchoStruct) UniversalCancel() {}
-
-// テキストを更新
-
+// SetText updates the text.
 func (e *EchoStruct) SetText(s string) *chainStruct {
 	e.textArray = e.textArray[:0]
 	e.chain.usage = false

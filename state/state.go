@@ -111,9 +111,9 @@ func stateFilePath() (string, error) {
 	return filepath.Join(dir, "state.json"), nil
 }
 
-// ~/.config/ge/config.json		# ユーザー設定
+// ~/.config/ge/config.json		# user settings
 // ~/.local/state/ge/state.json	# cursor, history
-// ~/.cache/ge/					# 一時cache
+// ~/.cache/ge/					# temporary cache
 func StateDir() (string, error) {
 	switch runtime.GOOS {
 
@@ -204,7 +204,7 @@ func (s *state) Delete(key string) {
 /*
 Example:
 
-// editor leaf 側
+// on the editor leaf side
 type FileState struct {
 	Line    int
 	Column  int

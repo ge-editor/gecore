@@ -23,22 +23,11 @@ Platforms:
     Linux, Unix (requires 'xclip' or 'xsel' command to be installed)
 */
 
-// killBuffer stores killed text as a collection of rows.
+// KillBuffer stores killed text as a collection of rows.
 // Rows do not contain newline characters.
 var KillBuffer = &killBuffer{}
 
 type killBuffer [][][]byte
-
-/* func (kb *killBuffer) PushKillBuffer(buff [][]byte, newline []byte) error {
-	*kb = append(*kb, buff)
-
-	joined, _, _ := utils.JoinRows(buff, newline, true)
-	err := clipboard.WriteAll(string(joined))
-	if err != nil {
-		gelog.Error(err.Error())
-	}
-	return err
-} */
 
 func (kb *killBuffer) PushKillBuffer(buff [][]byte, newline []byte) error {
 	// Keep an independent copy in the kill buffer.

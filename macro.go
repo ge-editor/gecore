@@ -16,7 +16,7 @@ type MacroModeStruct struct {
 	keymacros []tcell.EventKey
 	recording bool
 	replay    bool
-	index     int // 再生位置
+	index     int // replay position
 	dispatch  func(tcell.EventKey)
 }
 
@@ -82,7 +82,6 @@ func (m *MacroModeStruct) Append(ev tcell.EventKey) {
 	if !m.recording {
 		return
 	}
-	// copied := ev
 	m.keymacros = append(m.keymacros, ev)
 }
 

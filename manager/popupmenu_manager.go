@@ -4,6 +4,7 @@ package manager
 
 import (
 	"context"
+	"slices"
 	"sync/atomic"
 
 	"github.com/gdamore/tcell/v3"
@@ -14,13 +15,6 @@ import (
 	"github.com/ge-editor/gecore/screen"
 	"github.com/ge-editor/keychord"
 )
-
-// var popupmenuManager = &PopupmenuManagerStruct{}
-
-/* func PopupmenuManager() *PopupmenuManagerStruct {
-	return popupmenuManager
-}
-*/
 
 // currentManager is the manager whose popupmenu currently receives the
 // popupmenu navigation keys (see ge/popupmenu_layer.go).
@@ -59,7 +53,6 @@ func (pm *PopupmenuManagerStruct) Start(session *popupmenu.Session) {
 	pm.session = session
 	pm.active = true
 	currentManager.Store(pm)
-	// pm.dispatchActive = true
 
 	overlay.OverlayManager().Add(pm)
 	gecore.CancelManager().Register(pm)
@@ -69,14 +62,9 @@ func (pm *PopupmenuManagerStruct) Start(session *popupmenu.Session) {
 }
 
 func (pm *PopupmenuManagerStruct) Close() {
-	/* if !pm.active {
-		return
-	} */
-
 	pm.session = nil
 	pm.active = false
 	currentManager.CompareAndSwap(pm, nil)
-	//pm.dispatchActive = false
 
 	overlay.OverlayManager().Remove(pm)
 	gecore.CancelManager().Unregister(pm)
@@ -89,7 +77,7 @@ func (pm *PopupmenuManagerStruct) Cancel() {
 }
 
 func (pm *PopupmenuManagerStruct) Priority() int {
-	return 32 // 適当
+	return 32 // arbitrary
 }
 
 func (pm *PopupmenuManagerStruct) Active(b bool) {
@@ -100,21 +88,6 @@ func (pm *PopupmenuManagerStruct) IsActive() bool {
 	return pm.active
 }
 
-/* func (pm *PopupmenuManagerStruct) DispatchActive(b bool) {
-	pm.dispatchActive = b
-}
-
-func (pm *PopupmenuManagerStruct) IsDispatchActive() bool {
-	return pm.dispatchActive
-}
-*/
-
-/*
-	 func (pm *PopupmenuManagerStruct) Type() overlay.OverlayType {
-		return overlay.OverlayFree
-	}
-*/
-
 func (pm *PopupmenuManagerStruct) RequiredHeight() int {
 	if !pm.active || pm.session == nil {
 		return 0
@@ -123,7 +96,6 @@ func (pm *PopupmenuManagerStruct) RequiredHeight() int {
 }
 
 func (pm *PopupmenuManagerStruct) Resize(overallRect screen.Rect) {
-	// gelog.Info("PopupmenuManager", "Resize", "rect", rect)
 	pm.overlayRect = overallRect
 
 	if !pm.active || pm.session == nil {
@@ -142,20 +114,43 @@ func (pm *PopupmenuManagerStruct) Draw(ctx context.Context) bool {
 	return false
 }
 
-func (pm *PopupmenuManagerStruct) UniversalCancel() {
-	pm.Close()
-}
-
+// SetItems replaces the items of the menu.
+//
+// The lists are built again after every key, and they put the best match of
+// the filter first, so the selection is:
+//
+//   - kept when the items are the same as before (a key that did not change
+//     the filter: a cursor key);
+//   - kept at its place when the only change is that the selected row was
+//     removed (Delete in the Mark list): the row that took its place is
+//     selected;
+//   - otherwise the first row (the filter changed: its best match).
 func (pm *PopupmenuManagerStruct) SetItems(items []string) {
 	if pm.session == nil {
 		return
 	}
-	index, _ := pm.session.Popupmenu.GetItem()
-	pm.session.Popupmenu.SetItems(items, index)
+	p := pm.session.Popupmenu
+	index, _ := p.GetItem()
+	old := p.Items()
+	switch {
+	case slices.Equal(old, items):
+	case removedAt(old, items, index):
+	default:
+		index = 0
+	}
+	p.SetItems(items, index)
 	// pm.session.Popupmenu.Resize(pm.overlayRect) ///////////
 }
 
-// 選択結果取得
+// removedAt tells whether items is old without its row i.
+func removedAt(old, items []string, i int) bool {
+	if i < 0 || i >= len(old) || len(items) != len(old)-1 {
+		return false
+	}
+	return slices.Equal(old[:i], items[:i]) && slices.Equal(old[i+1:], items[i:])
+}
+
+// GetItem returns the selected item.
 func (pm *PopupmenuManagerStruct) GetItem() (int, string) {
 	if pm.session == nil {
 		return -1, ""
@@ -164,26 +159,10 @@ func (pm *PopupmenuManagerStruct) GetItem() (int, string) {
 }
 
 func (pm *PopupmenuManagerStruct) Dispatch(ev tcell.EventKey) keychord.KeyDispatchTransition {
-	// gelog.Info("PopupmenuManager", "Dispatch", "ev", ev)
-	// if !pm.active || !pm.dispatchActive {
 	if !pm.active {
 		return keychord.DispatchNotFound
 	}
 
-	/* 	if pm.session == nil {
-	   		return keychord.DispatchNotFound
-	   	}
-	*/ //pm.active = false
-
 	_, res := pm.session.Popupmenu.DispatchKey(ev)
 	return res
 }
-
-/* func (pm *PopupmenuManager) Dispatch(ev tcell.EventKey) bool {
-	if !pm.active {
-		return false
-	}
-	pm.session.Popupmenu.DispatchKey(ev)
-	return true
-}
-*/

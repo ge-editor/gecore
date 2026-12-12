@@ -47,8 +47,8 @@ type PopupmenuStruct struct {
 	itemIndex   int
 	active      bool
 
-	overlayRect screen.Rect // popupmenu を配置する領域
-	popupRect   screen.Rect // popupmenu の位置とサイズ
+	overlayRect screen.Rect // area in which the popupmenu is placed
+	popupRect   screen.Rect // position and size of the popupmenu
 
 	startIndex int
 
@@ -83,12 +83,6 @@ func (p *PopupmenuStruct) IsVisible() bool {
 	return p.active && len(p.items) > 0
 }
 
-/*
-	 func (p *PopupmenuStruct) IsVisible() bool {
-		return p.active && len(p.items) > 0
-	}
-*/
-
 func (p *PopupmenuStruct) Active(b bool) {
 	p.active = b
 }
@@ -109,7 +103,6 @@ func (p *PopupmenuStruct) RequiredHeight() int {
 func (p *PopupmenuStruct) Resize(rect screen.Rect) {
 	p.areaRect = rect
 	p.overlayRect = rect
-	// p.overlayRect.Height -= 2 // top space + mode line
 	p.overlayRect.Height -= 1 // top space
 	p.overlayRect.Y += 1      // top space
 
@@ -158,23 +151,6 @@ func (p *PopupmenuStruct) selectionChanged() {
 		return
 	}
 	p.onSelect(p.itemIndex)
-}
-
-/*
-	 func (p *PopupmenuStruct) SetPopupRect(rect screen.Rect) {
-		p.popupRect = rect
-	}
-*/
-
-func (p *PopupmenuStruct) SetPopupPos(x, y int) {
-	p.popupRect.X = x
-	p.popupRect.Y = y
-}
-
-func (p *PopupmenuStruct) SetColumnTitle(title string) {
-	p.columnTitle = title
-	p.calcPupupHeight()
-	p.calcPupupWidth()
 }
 
 func (p *PopupmenuStruct) Draw() {
@@ -256,17 +232,10 @@ func (p *PopupmenuStruct) Draw() {
 
 func (p *PopupmenuStruct) DispatchKey(ev tcell.EventKey) (string, keychord.KeyDispatchTransition) {
 	if p.keyDispatcher == nil {
-		// gelog.Info("pm.keyDispatcher == nil")
 		return "", keychord.DispatchNotFound
 	}
 
 	s, res := p.keyDispatcher.Dispatch(ev)
-	/* 	switch res {
-	   	case keychord.DispatchNotFound:
-	   	case keychord.DispatchPrefix:
-	   	case keychord.DispatchExecuted:
-	   	}
-	*/
 	return s, res
 }
 
@@ -287,6 +256,11 @@ func (p *PopupmenuStruct) SetItems(items []string, index int) {
 	p.calcPupupHeight()
 	p.calcPupupWidth()
 	p.selectionChanged()
+}
+
+// Items returns the items of the menu (not a copy: do not change it).
+func (p *PopupmenuStruct) Items() []string {
+	return p.items
 }
 
 func (p *PopupmenuStruct) GetItem() (int, string) {
@@ -402,7 +376,7 @@ func (p *PopupmenuStruct) itemMaxWidth() int {
 		}
 	}
 	for _, item := range p.items {
-		w := utils.WidthOnScreen([]byte(item)) + 2 // +2: 多分 drawlabel がおかしい?
+		w := utils.WidthOnScreen([]byte(item)) + 2 // +2: drawLabel may be off?
 		if w > itemMaxWidth {
 			itemMaxWidth = w
 		}
@@ -511,22 +485,3 @@ func (p *PopupmenuStruct) sliderPosAndRune() (int, rune) {
 	}
 	return progress / 2, '▄'
 }
-
-/*
-func (p *PopupmenuStruct) sliderPosAndRune() (int, rune) {
-	max := len(p.items) - p.popupRect.Height
-	if max <= 0 {
-		return 0, ' '
-	}
-
-	progress := int(float32(p.startIndex) / float32(max) * float32(p.popupRect.Height*2))
-	if p.startIndex == max {
-		return p.popupRect.Height - 1, '▄'
-	}
-
-	if progress&1 == 0 {
-		return progress / 2, '▀'
-	}
-	return progress / 2, '▄'
-}
-*/

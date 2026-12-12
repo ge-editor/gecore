@@ -110,14 +110,7 @@ func SwitchRootTree(rt *RootTreeStruct) error {
 // the ones that are not displayed. Use it instead of
 // GetRootTree().ForEachLeaf wherever state shared through an EditBuffer
 // (cursor, boundary cache, marks) must be kept in sync.
-// fn must not add or remove RootTrees.
-/* func ForEachLeafAll(fn func(Leaf)) {
-	for _, rt := range RootTrees {
-		if rt.Root != nil {
-			rt.Root.ForEachLeaf(fn)
-		}
-	}
-} */
+// fn must not add or remove RootTrees. The walk stops when fn returns false.
 func ForEachLeafAll(fn func(Leaf) bool) {
 	for _, rt := range RootTrees {
 		if rt.Root != nil && !rt.Root.ForEachLeaf(fn) {

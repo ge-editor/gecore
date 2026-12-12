@@ -16,7 +16,6 @@ type ModesStruct struct {
 
 // Register Mode
 func (ms *ModesStruct) Register(mode Mode) {
-	// gelog.Info("mode %v", mode)
 	index := len(ms.modes)
 	ms.modes = append(ms.modes, mode)
 	ms.names[mode.Name()] = index // Allow mode to be retrieved from mode name
@@ -24,16 +23,6 @@ func (ms *ModesStruct) Register(mode Mode) {
 
 func (ms ModesStruct) GetModes() []Mode {
 	return ms.modes
-}
-
-// Return *Mode by Mode Name
-func (ms *ModesStruct) GetModeByName(name string) *Mode {
-	return &(ms.modes[ms.names[name]])
-}
-
-// Return the first registered *Mode as default mode
-func (ms *ModesStruct) GetDefaultMode() *Mode {
-	return &(ms.modes[0])
 }
 
 // Return the first registered *Mode as default mode

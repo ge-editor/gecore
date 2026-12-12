@@ -59,7 +59,7 @@ func (vs *LeafTypesStruct) Register(f LeafTypeFactory, priority int, specifyName
 		name = f().Name()
 	}
 
-	// 重複チェック
+	// Check for duplicates
 	if _, exists := vs.names[name]; exists {
 		return fmt.Errorf("LeafType already registered: %s (%s)", name, f().RealName())
 	}
@@ -77,12 +77,12 @@ func (vs *LeafTypesStruct) Register(f LeafTypeFactory, priority int, specifyName
 		},
 	})
 
-	// priority 昇順でソート
+	// Sort by ascending priority
 	sort.SliceStable(vs.entries, func(i, j int) bool {
 		return vs.entries[i].priority < vs.entries[j].priority
 	})
 
-	// index 再構築
+	// Rebuild the index
 	vs.names = make(map[string]int, len(vs.entries))
 	for i, e := range vs.entries {
 		vs.names[e.name] = i

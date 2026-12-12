@@ -55,12 +55,12 @@ func TestMatchByPath(t *testing.T) {
 		path string
 		want bool
 	}{
-		{foo, true},                                   // the root itself
-		{filepath.Join(foo, "a.go"), true},            // inside
-		{filepath.Join(foo, "sub", "b.go"), true},     // nested
+		{foo, true},                                      // the root itself
+		{filepath.Join(foo, "a.go"), true},               // inside
+		{filepath.Join(foo, "sub", "b.go"), true},        // nested
 		{filepath.Join(foo, "new", "dir", "c.go"), true}, // does not exist yet
-		{filepath.Join(foobar, "a.go"), false},        // same prefix, other directory
-		{filepath.Join(base, "x.go"), false},          // parent
+		{filepath.Join(foobar, "a.go"), false},           // same prefix, other directory
+		{filepath.Join(base, "x.go"), false},             // parent
 		{"", false},
 	}
 	for _, c := range cases {

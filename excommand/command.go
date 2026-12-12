@@ -11,7 +11,6 @@ type Command struct {
 
 func (c *Command) Name() string { return c.CommandName }
 
-// func (c *Command) Aliases() []string   { return c.CommandAliases }
 func (c *Command) Description() string { return c.CommandDescription }
 
 func (c *Command) Execute(ctx context.Context, args []string) (bool, error) {

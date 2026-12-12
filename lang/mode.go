@@ -4,15 +4,13 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
-// var Modes *ModesStruct
-
-// イベント構造体
+// Event is a highlight event.
 type Event struct {
-	Row       uint32      // 行番号 (0-based)
-	Column    uint32      // 列番号 (0-based) byte column
-	EventType string      // イベントの種類 ("start" or "end")
-	Color     tcell.Style // 対応する色
-	NodeType  string      // ノードの種類
+	Row       uint32      // row number (0-based)
+	Column    uint32      // column number (0-based) byte column
+	EventType string      // event kind ("start" or "end")
+	Color     tcell.Style // associated color
+	NodeType  string      // node kind
 }
 
 type Mode interface {

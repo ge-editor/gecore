@@ -26,7 +26,7 @@ func NewLeafOpMode(modeManager *mode.Manager, viewNames string, key func(*keycho
 		SwitchWindow: switchWindow,
 	}
 
-	// ★ ここでキー定義を注入
+	// ★ Inject the key definitions here
 	if key != nil {
 		key(vm.RootNode, vm)
 	}
@@ -99,10 +99,6 @@ func (e LeafOpMode) Remove() {
 }
 
 func (e LeafOpMode) InsertTop() {
-	// self parent
-	// tree.GetActiveTree().InsertTop(tree.GetActiveTree())
-
-	// root
 	tree.GetActiveTree().InsertTop(tree.GetRootTree())
 }
 
@@ -122,7 +118,7 @@ func (e LeafOpMode) SwitchSplitDirection() {
 	tree.GetActiveTree().SwitchSplitDirection()
 }
 
-// case tcell.KeyCtrlN, tcell.KeyDown:
+// NearestVSplitStepResizeIncrement grows the nearest vertical split by one step (Ctrl+N / Down).
 func (e LeafOpMode) NearestVSplitStepResizeIncrement() {
 	node := tree.GetActiveTree().NearestVSplit()
 	if node != nil {
@@ -130,7 +126,7 @@ func (e LeafOpMode) NearestVSplitStepResizeIncrement() {
 	}
 }
 
-// case tcell.KeyCtrlP, tcell.KeyUp:
+// NearestVSplitStepResizeDecrement shrinks the nearest vertical split by one step (Ctrl+P / Up).
 func (e LeafOpMode) NearestVSplitStepResizeDecrement() {
 	node := tree.GetActiveTree().NearestVSplit()
 	if node != nil {
@@ -138,7 +134,7 @@ func (e LeafOpMode) NearestVSplitStepResizeDecrement() {
 	}
 }
 
-// case tcell.KeyCtrlF, tcell.KeyRight:
+// NearestHSplitStepResizeIncrement grows the nearest horizontal split by one step (Ctrl+F / Right).
 func (e LeafOpMode) NearestHSplitStepResizeIncrement() {
 	node := tree.GetActiveTree().NearestHSplit()
 	if node != nil {
@@ -146,7 +142,7 @@ func (e LeafOpMode) NearestHSplitStepResizeIncrement() {
 	}
 }
 
-// case tcell.KeyCtrlB, tcell.KeyLeft:
+// NearestHSplitStepResizeDecrement shrinks the nearest horizontal split by one step (Ctrl+B / Left).
 func (e LeafOpMode) NearestHSplitStepResizeDecrement() {
 	node := tree.GetActiveTree().NearestHSplit()
 	if node != nil {

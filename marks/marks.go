@@ -18,7 +18,7 @@ var Marks *MarksStruct
 
 func init() {
 	Marks = NewMarks()
-	// 必要に応じて自動保存を有効化
+	// Enable auto-save as needed
 	Marks.StartAutoSave(5 * time.Second)
 }
 
@@ -26,7 +26,7 @@ func init() {
 // Mark
 // --------------
 
-// Mark はすべての leaf の Mark が実装する共通インターフェース
+// Mark is the common interface implemented by the Mark of every leaf.
 type Mark interface {
 	SetID(string)
 	GetID() string
@@ -37,7 +37,7 @@ type Mark interface {
 // StoredMark
 // --------------
 
-// 永続化用の汎用構造体
+// StoredMark is the generic struct used for persistence.
 type StoredMark struct {
 	ID                string          `json:"id"`
 	Label             string          `json:"label"`
@@ -45,7 +45,7 @@ type StoredMark struct {
 	WorkspaceName     string          `json:"workspaceName,omitempty"`
 	RootTreeName      string          `json:"rootTreeName,omitempty"`
 	WorkspaceFilePath string          `json:"workspaceFilePath,omitempty"`
-	ExtraData         json.RawMessage `json:"extraData,omitempty"` // leaf ごとの固有データを保持
+	ExtraData         json.RawMessage `json:"extraData,omitempty"` // holds leaf-specific data
 }
 
 // StoredMark also implements Mark so persisted records can remain in memory.
@@ -62,10 +62,10 @@ type WorkspaceRef interface {
 	SetWorkspaceFilePath(string)
 }
 
-func (m *StoredMark) GetWorkspaceID() string          { return m.WorkspaceID }
-func (m *StoredMark) SetWorkspaceID(id string)        { m.WorkspaceID = id }
-func (m *StoredMark) GetWorkspaceFilePath() string    { return m.WorkspaceFilePath }
-func (m *StoredMark) SetWorkspaceFilePath(p string)   { m.WorkspaceFilePath = p }
+func (m *StoredMark) GetWorkspaceID() string        { return m.WorkspaceID }
+func (m *StoredMark) SetWorkspaceID(id string)      { m.WorkspaceID = id }
+func (m *StoredMark) GetWorkspaceFilePath() string  { return m.WorkspaceFilePath }
+func (m *StoredMark) SetWorkspaceFilePath(p string) { m.WorkspaceFilePath = p }
 
 // --------------
 // MarksStruct
@@ -91,13 +91,13 @@ func NewMarks() *MarksStruct {
 type MarksStruct struct {
 	mu sync.RWMutex
 
-	marks   []Mark // marks.json に保存するのはこれだけ
+	marks   []Mark // only these are saved to marks.json
 	deleted []string
 
 	dirty   bool
 	version atomic.Uint64 // bumped on every change of the list
 	stop    chan struct{}
-	done  chan struct{}
+	done    chan struct{}
 }
 
 func (m *MarksStruct) StartAutoSave(interval time.Duration) {
@@ -186,7 +186,7 @@ func (m *MarksStruct) RemoveByIDs(ids ...string) int {
 	return removed
 }
 
-// Mark に UUID を設定した後、Marks に追加する
+// Add sets a UUID on the Mark and then adds it to Marks.
 func (m *MarksStruct) Add(newMark Mark) Mark {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -195,7 +195,7 @@ func (m *MarksStruct) Add(newMark Mark) Mark {
 		newMark.SetID(uuid.NewString())
 	}
 
-	// 送り返す
+	// Write back
 	if updater, ok := newMark.(interface{ UpdateExtraData() }); ok {
 		updater.UpdateExtraData()
 	}
@@ -316,7 +316,7 @@ func marksFilePath() (string, error) {
 	return filepath.Join(dir, "marks.json"), nil
 }
 
-// ファイルから読み込む際は StoredMark のスライスとしてデシリアライズする
+// marksLoad deserializes the file as a slice of StoredMark.
 func marksLoad() ([]StoredMark, error) {
 	path, err := marksFilePath()
 	if err != nil {
@@ -346,7 +346,7 @@ func (m *MarksStruct) saveIfDirty() error {
 		m.mu.Unlock()
 		return nil
 	}
-	// ロックを一時的に解除して読み込み・保存処理を行う
+	// Release the lock temporarily while loading and saving
 	m.mu.Unlock()
 
 	storedMarks, err := marksLoad()
@@ -386,7 +386,7 @@ func (m *MarksStruct) saveIfDirty() error {
 
 	var savedMarks []StoredMark
 
-	// 1. 既存ファイルにあったもので、削除されておらず、かつメモリ側で保持されているものを統合
+	// 1. Merge entries that were in the existing file, are not deleted and are held in memory
 	for _, mk := range storedMarks {
 		if deletedMap[mk.ID] {
 			continue
@@ -403,7 +403,7 @@ func (m *MarksStruct) saveIfDirty() error {
 		}
 	}
 
-	// 2. メモリ側に新規追加されたものを追加
+	// 2. Add entries newly added in memory
 	for _, mk := range m.marks {
 		newStored, err := mk.GetStoredMark()
 		if err != nil {
@@ -411,7 +411,7 @@ func (m *MarksStruct) saveIfDirty() error {
 		}
 		id := newStored.ID
 
-		// currentMap に残っている（＝ファイル側にまだ存在しない新規追加分）ものを処理
+		// Process what remains in currentMap (= new entries not yet in the file)
 		if _, exists := currentMap[id]; exists {
 			savedMarks = append([]StoredMark{newStored}, savedMarks...)
 			delete(currentMap, id)
@@ -436,7 +436,7 @@ func (m *MarksStruct) saveIfDirty() error {
 		return err
 	}
 
-	// 保存成功後にフラグをクリア
+	// Clear the flags after a successful save
 	m.dirty = false
 	m.deleted = nil
 

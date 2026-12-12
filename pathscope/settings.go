@@ -35,10 +35,12 @@ const defaultKey = "default"
 
 var features = []Feature{FeatureMark, FeatureRecent, FeatureSearch, FeatureFiles, FeatureAgenda}
 
-// builtinDefault keeps today's behavior when nothing is configured.
+// builtinDefault is the kind of a feature when nothing is configured. The
+// workspace package makes the Mark list and recent-open All in the default
+// workspace (see workspace.Workspace.ConfiguredScope).
 var builtinDefault = map[Feature]Kind{
-	FeatureMark:   All,
-	FeatureRecent: All,
+	FeatureMark:   Current,
+	FeatureRecent: Current,
 	FeatureSearch: Current,
 	FeatureFiles:  Current,
 	FeatureAgenda: Current,
@@ -77,12 +79,27 @@ func (s Settings) IsZero() bool { return s.Default == "" && len(s.ByFeature) == 
 // For returns the kind for f: the entry of f, then Default, then the builtin
 // default of f (All when it has none). Values that are not valid are skipped.
 func (s Settings) For(f Feature) Kind {
-	if k := s.ByFeature[f]; k.Valid() {
+	if k, ok := s.Explicit(f); ok {
 		return k
 	}
-	if s.Default.Valid() {
-		return s.Default
+	return Builtin(f)
+}
+
+// Explicit returns the kind configured for f: the entry of f, then Default.
+// ok is false when neither is a valid kind, that is when the builtin default
+// applies.
+func (s Settings) Explicit(f Feature) (Kind, bool) {
+	if k := s.ByFeature[f]; k.Valid() {
+		return k, true
 	}
+	if s.Default.Valid() {
+		return s.Default, true
+	}
+	return "", false
+}
+
+// Builtin returns the builtin default of f (All when it has none).
+func Builtin(f Feature) Kind {
 	if k, ok := builtinDefault[f]; ok {
 		return k
 	}

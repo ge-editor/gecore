@@ -9,7 +9,7 @@ type ExCommand interface {
 	// Aliases() []string
 	Description() string
 
-	// handled=false なら親、または次の registry に解決を続ける。
+	// If handled is false, resolution continues with the parent or the next registry.
 	Execute(ctx context.Context, args []string) (handled bool, err error)
 }
 

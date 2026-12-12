@@ -51,7 +51,6 @@ func (v OpMode) Draw(isSwitchWindow bool) {
 	}
 
 	// draw splitters
-	// r = v.tree.Rect
 	r := GetActiveTree().Rect
 	var x, y int
 

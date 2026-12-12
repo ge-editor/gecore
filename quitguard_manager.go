@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ge-editor/gelog"
 	"github.com/ge-editor/keychord"
 )
 
@@ -30,8 +29,8 @@ const (
 type GuardType int
 
 const (
-	GuardWaitResolved       GuardType = iota // 同期で1つずつ処理（UI応答など）
-	GuardWaitResolvedSignal                  // 非同期で全体待機（バックグラウンド処理など）
+	GuardWaitResolved       GuardType = iota // handled synchronously one at a time (e.g. UI responses)
+	GuardWaitResolvedSignal                  // waits for everything asynchronously (e.g. background work)
 )
 
 type QuitGuardResolver interface {
@@ -84,7 +83,6 @@ func (q *QuitGuardManagerStruct) CurrentQuitGuardResolver() QuitGuardResolver {
 	defer q.mu.Unlock()
 
 	if q.waitResolvedIndex >= len(q.waitResolved) {
-		gelog.Info("CurrentCloseGuard", "nil")
 		return nil
 	}
 	return q.waitResolved[q.waitResolvedIndex]

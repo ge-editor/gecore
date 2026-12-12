@@ -7,17 +7,8 @@ type Rect struct {
 	Height int
 }
 
-func (r Rect) IsValid() bool {
-	return r.Width >= 0 && r.Height >= 0
-}
-
 func (r Rect) IsEmpty() bool {
 	return r.Width <= 0 || r.Height <= 0
-}
-
-// FitsIn checks if rectangle r fits entirely inside rectangle b.
-func (r Rect) FitsIn(b Rect) bool {
-	return r == r.Intersection(b)
 }
 
 // Intersection returns the intersection rectangle of r and b.

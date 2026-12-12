@@ -15,10 +15,76 @@ import (
 // object of the workspace file.
 const settingsKeyPathScope = "pathScope"
 
-// Scope returns the configured kind of the PathScope for feature f: the entry
-// of f, then the workspace default, then the builtin default of f.
+// Scope returns the kind of the PathScope for feature f: the kind chosen in
+// this run of ge (SessionScope), then the configured one (ConfiguredScope).
 func (w *Workspace) Scope(f pathscope.Feature) pathscope.Kind {
-	return w.scope.For(f)
+	if k, ok := w.SessionScope(f); ok {
+		return k
+	}
+	return w.ConfiguredScope(f)
+}
+
+// defaultWorkspaceAll are the features that are All in the default workspace
+// when nothing is configured: it gathers the files of every project, so its
+// own directories (often just the working directory) say little.
+var defaultWorkspaceAll = map[pathscope.Feature]bool{
+	pathscope.FeatureMark:   true,
+	pathscope.FeatureRecent: true,
+}
+
+// ConfiguredScope returns the kind of the PathScope for feature f without
+// the kind chosen in this run of ge: the entry of f in the setting of w, then
+// the default of the setting, then All for the Mark list and recent-open of
+// the default workspace (IsDefault), then the builtin default of f.
+func (w *Workspace) ConfiguredScope(f pathscope.Feature) pathscope.Kind {
+	if k, ok := w.scope.Explicit(f); ok {
+		return k
+	}
+	if defaultWorkspaceAll[f] && w.IsDefault() {
+		return pathscope.All
+	}
+	return pathscope.Builtin(f)
+}
+
+// sessionScopes holds the kinds chosen in this run of ge ("|current" in the
+// Mark list, explorer-scope, ...), by workspace ID and feature. They are not
+// saved: ge starts from the configured kinds again. Keyed by the ID, a kind
+// survives closing and opening the workspace again, renaming it and moving
+// its file. Like the rest of the package it is used from the UI goroutine.
+var sessionScopes = map[string]map[pathscope.Feature]pathscope.Kind{}
+
+// SessionScope returns the kind of feature f chosen in this run of ge. ok is
+// false when none was chosen.
+func (w *Workspace) SessionScope(f pathscope.Feature) (pathscope.Kind, bool) {
+	k, ok := sessionScopes[w.ID][f]
+	return k, ok
+}
+
+// SetSessionScope makes k the kind of feature f for the rest of this run of
+// ge, over the configured one. An invalid kind or unknown feature is ignored.
+func (w *Workspace) SetSessionScope(f pathscope.Feature, k pathscope.Kind) {
+	if w.ID == "" || !f.Known() || !k.Valid() {
+		return
+	}
+	m := sessionScopes[w.ID]
+	if m == nil {
+		m = map[pathscope.Feature]pathscope.Kind{}
+		sessionScopes[w.ID] = m
+	}
+	m[f] = k
+}
+
+// ClearSessionScope drops the kind of feature f chosen in this run of ge, so
+// that the configured one applies again. An empty f drops them all.
+func (w *Workspace) ClearSessionScope(f pathscope.Feature) {
+	if f == "" {
+		delete(sessionScopes, w.ID)
+		return
+	}
+	delete(sessionScopes[w.ID], f)
+	if len(sessionScopes[w.ID]) == 0 {
+		delete(sessionScopes, w.ID)
+	}
 }
 
 // ScopeSettings returns a copy of the PathScope setting of w.
@@ -30,6 +96,9 @@ func (w *Workspace) ScopeSettings() pathscope.Settings {
 // the workspace; an empty k removes the entry (the feature inherits the
 // default again). The change is saved by the next auto-save, because it is
 // part of the serialization.
+//
+// A setting is the newer choice: it drops the kind chosen in this run of ge
+// for f (SessionScope), or all of them when the default is set.
 func (w *Workspace) SetScope(f pathscope.Feature, k pathscope.Kind) error {
 	if k != "" && !k.Valid() {
 		return fmt.Errorf("workspace: invalid scope %q (%s)", k, pathscope.KindNames())
@@ -38,6 +107,7 @@ func (w *Workspace) SetScope(f pathscope.Feature, k pathscope.Kind) error {
 		return fmt.Errorf("workspace: unknown scope feature %q", f)
 	}
 	w.scope.Set(f, k)
+	w.ClearSessionScope(f)
 	return nil
 }
 
@@ -117,9 +187,9 @@ func ScopeRoots(cur *Workspace, kind pathscope.Kind) []string {
 	return dirs
 }
 
-// NewSession starts the temporary scope of one mode for feature f. It starts
-// with the setting of w. The Matcher is built from the current workspace
-// whenever the kind changes.
+// NewSession starts the scope of one mode for feature f. It starts with the
+// kind of w (Scope: the one chosen in this run of ge, or the setting). The
+// Matcher is built from the current workspace whenever the kind changes.
 func (w *Workspace) NewSession(f pathscope.Feature) *pathscope.Session {
 	return pathscope.NewSession(w.Scope(f), func(k pathscope.Kind) *pathscope.Matcher {
 		return NewMatcher(Current(), k)

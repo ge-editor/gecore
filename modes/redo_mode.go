@@ -1,5 +1,5 @@
 // gecore/modes/redo_mode.go
-// 最もシンプルなモード
+// The simplest mode
 package modes
 
 import (
@@ -28,7 +28,7 @@ func NewRedoMode(mm *mode.Manager, key func(*keychord.RootNode, *RedoMode)) *Red
 	return m
 }
 
-// OverMinibuffer を実装したモードは、minibuffer が active でもキーを先に受け取る。
+// A mode that implements OverMinibuffer receives keys first even while the minibuffer is active.
 func (m *RedoMode) OverMinibuffer() bool { return true }
 
 // --- Mode interface ---

@@ -83,3 +83,110 @@ func TestScopeOfAWorkspaceWithoutDirectories(t *testing.T) {
 		t.Fatal("the working directory must not become a directory of the workspace")
 	}
 }
+
+// withoutSessionScopes gives the test an empty sessionScopes.
+func withoutSessionScopes(t *testing.T) {
+	t.Helper()
+	saved := sessionScopes
+	sessionScopes = map[string]map[pathscope.Feature]pathscope.Kind{}
+	t.Cleanup(func() { sessionScopes = saved })
+}
+
+func TestConfiguredScopeOfTheDefaultWorkspace(t *testing.T) {
+	withoutSessionScopes(t)
+	def := &Workspace{ID: "id-def", Name: "default"}
+	other := &Workspace{ID: "id-1", Name: "one", FilePath: filepath.Join(t.TempDir(), "one.ge-workspace")}
+	withWorkspaces(t, def, other)
+
+	for _, c := range []struct {
+		w    *Workspace
+		f    pathscope.Feature
+		want pathscope.Kind
+	}{
+		{def, pathscope.FeatureMark, pathscope.All},
+		{def, pathscope.FeatureRecent, pathscope.All},
+		{def, pathscope.FeatureFiles, pathscope.Current}, // only mark and recent
+		{other, pathscope.FeatureMark, pathscope.Current},
+		{other, pathscope.FeatureRecent, pathscope.Current},
+	} {
+		if got := c.w.Scope(c.f); got != c.want {
+			t.Errorf("%s %s = %q, want %q", c.w.Name, c.f, got, c.want)
+		}
+	}
+
+	// A configured kind wins over the rule of the default workspace, the
+	// default of the setting as well as the entry of a feature.
+	if err := def.SetScope("", pathscope.Workspaces); err != nil {
+		t.Fatal(err)
+	}
+	if got := def.Scope(pathscope.FeatureRecent); got != pathscope.Workspaces {
+		t.Errorf("recent with a default setting = %q, want workspaces", got)
+	}
+	if err := def.SetScope(pathscope.FeatureMark, pathscope.Current); err != nil {
+		t.Fatal(err)
+	}
+	if got := def.Scope(pathscope.FeatureMark); got != pathscope.Current {
+		t.Errorf("mark with an entry = %q, want current", got)
+	}
+}
+
+func TestSessionScope(t *testing.T) {
+	withoutSessionScopes(t)
+	def := &Workspace{ID: "id-def", Name: "default"}
+	w := &Workspace{ID: "id-1", Name: "one", FilePath: filepath.Join(t.TempDir(), "one.ge-workspace")}
+	withWorkspaces(t, def, w)
+	if err := w.SetScope(pathscope.FeatureMark, pathscope.All); err != nil {
+		t.Fatal(err)
+	}
+
+	// The kind chosen in this run wins over the setting, and is not saved.
+	before := string(w.marshalSettings())
+	w.SetSessionScope(pathscope.FeatureMark, pathscope.Current)
+	w.SetSessionScope(pathscope.FeatureFiles, pathscope.Workspaces)
+	if got := w.Scope(pathscope.FeatureMark); got != pathscope.Current {
+		t.Errorf("mark = %q, want the session kind current", got)
+	}
+	if got := w.ConfiguredScope(pathscope.FeatureMark); got != pathscope.All {
+		t.Errorf("configured mark = %q, want all", got)
+	}
+	if got := string(w.marshalSettings()); got != before {
+		t.Errorf("the session kind must not be saved: %s, was %s", got, before)
+	}
+	if got := w.NewSession(pathscope.FeatureMark).Kind(); got != pathscope.Current {
+		t.Errorf("a new Session starts with %q, want current", got)
+	}
+
+	// Invalid kinds and unknown features are ignored; other workspaces are
+	// not touched.
+	w.SetSessionScope(pathscope.FeatureMark, "future-kind")
+	w.SetSessionScope("future-feature", pathscope.All)
+	if got := w.Scope(pathscope.FeatureMark); got != pathscope.Current {
+		t.Errorf("mark = %q after an invalid kind, want current", got)
+	}
+	if _, ok := def.SessionScope(pathscope.FeatureMark); ok {
+		t.Error("the default workspace must have no session kind")
+	}
+
+	// Keyed by the ID: the same workspace opened again keeps it.
+	again := &Workspace{ID: "id-1", Name: "renamed"}
+	if got := again.Scope(pathscope.FeatureFiles); got != pathscope.Workspaces {
+		t.Errorf("files of the workspace opened again = %q, want workspaces", got)
+	}
+
+	// A setting drops the session kind of its feature; the default drops all.
+	if err := w.SetScope(pathscope.FeatureMark, pathscope.Workspaces); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := w.SessionScope(pathscope.FeatureMark); ok {
+		t.Error("setting mark must drop its session kind")
+	}
+	if _, ok := w.SessionScope(pathscope.FeatureFiles); !ok {
+		t.Error("setting mark must keep the session kind of files")
+	}
+	if err := w.SetScope("", pathscope.Current); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := w.SessionScope(pathscope.FeatureFiles); ok {
+		t.Error("setting the default must drop every session kind")
+	}
+}

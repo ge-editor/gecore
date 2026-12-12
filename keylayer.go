@@ -97,13 +97,6 @@ func (m *KeyLayerManagerStruct) Register(l KeyLayer) {
 	})
 }
 
-// Layers returns the currently registered layers in dispatch order.
-//
-// The returned slice is intended for inspection and debugging.
-func (m *KeyLayerManagerStruct) Layers() []KeyLayer {
-	return m.layers
-}
-
 func (m *KeyLayerManagerStruct) Reset() {
 	m.layers = nil
 }
