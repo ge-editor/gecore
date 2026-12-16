@@ -14,9 +14,15 @@ import (
 // Suspend gives the terminal back and stops ge (Ctrl+Z, job control); the
 // shell continues it (fg) and the screen is taken again.
 //
-// The process is stopped with kill(2): SIGSTOP stops all its threads. (It was
-// tgkill(2), which Linux alone has; ge did not build for macOS and the BSDs,
-// or it called tcell's Suspend, which does not resume.)
+// The process group of ge is stopped with kill(2) and SIGTSTP, as the
+// terminal does for C-z in line input: the shell that waits for the job sees
+// it stopped even when ge is not the leader of the job (run from a shell
+// script that does not exec it), and continues the whole group on fg. With
+// ge alone stopped, the script it was run from went on waiting, the shell
+// did not see the job stopped and no one read the terminal. SIGTSTP stops ge
+// only while nothing catches it (signal.Notify): tcell catches SIGWINCH alone.
+// (It was tgkill(2), which Linux alone has; ge did not build for macOS and
+// the BSDs, or it called tcell's Suspend, which does not resume.)
 //
 // The terminal could be left in line input with echo after fg (the keys
 // shown as ^[OB, ge not getting them, and C-c then killing ge), depending on
@@ -50,8 +56,15 @@ func (screen *Screen) Suspend() {
 	screen.ensureRawTerminal()
 }
 
-// stopSelf stops the process until it is continued (SIGCONT).
+// stopSelf stops the process group of ge (SIGTSTP) until it is continued
+// (SIGCONT). When the group cannot be signalled, ge alone is stopped.
 func stopSelf() {
+	err := syscall.Kill(0, syscall.SIGTSTP)
+	if err == nil {
+		return
+	}
+	gelog.Error("Suspend: SIGTSTP to the process group", "err", err)
+	trace("suspend: SIGTSTP to the process group error: %v", err)
 	if err := syscall.Kill(syscall.Getpid(), syscall.SIGSTOP); err != nil {
 		gelog.Error("Suspend: SIGSTOP", "err", err)
 		trace("suspend: SIGSTOP error: %v", err)
