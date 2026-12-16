@@ -48,3 +48,13 @@ type Mode interface {
 type FileFormatter interface {
 	FormattingFile(path string, source []byte) ([]byte, error)
 }
+
+// LanguageServerFormatter is implemented by a Mode whose buffers are
+// formatted by the language server before they are saved (optional), as
+// ESC x lsp-format does. The request is answered later, so it is not done
+// by Formatting (IsFormattingBeforeSave stays false): the editor asks the
+// server, applies its edits, and saves then. Where no language server has the
+// buffer, or it does not answer in time, the buffer is saved as it is.
+type LanguageServerFormatter interface {
+	FormatOnSaveWithLanguageServer() bool
+}
