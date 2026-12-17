@@ -10,12 +10,11 @@ import (
 )
 
 var ECM *gecore.EventCancelManager
-var rootCtx context.Context
-var rootCancel context.CancelFunc
 
 func init() {
-	rootCtx, rootCancel = context.WithCancel(context.Background())
-	ECM = gecore.NewEventCancelManager(rootCtx)
+	// The root is never canceled: the draws and the other events are
+	// canceled by the managers ECM makes for them.
+	ECM = gecore.NewEventCancelManager(context.Background())
 }
 
 var LeafTypes *LeafTypesStruct // User Views
@@ -32,6 +31,18 @@ type leafTypeEntry struct {
 	name     string
 	priority int
 	factory  LeafTypeFactory
+	made     LeafType // made by factory the first time it is asked for
+}
+
+// leafType returns the LeafType of the entry at i. It is made once: a
+// LeafType holds no state of a pane, and making one rotates the draw context
+// (SetCtx), which a split or a minibuffer did each time.
+func (vs *LeafTypesStruct) leafType(i int) LeafType {
+	e := &vs.entries[i]
+	if e.made == nil {
+		e.made = e.factory()
+	}
+	return e.made
 }
 
 type LeafTypesStruct struct {
@@ -98,7 +109,7 @@ func (vs *LeafTypesStruct) GetLeafTypeByReginsterName(name string) (LeafType, bo
 		gelog.Error("GetLeafTypeByReginsterName", "name", name)
 		return nil, false
 	}
-	return vs.entries[idx].factory(), true
+	return vs.leafType(idx), true
 }
 
 // Return highest-priority LeafType as default
@@ -106,5 +117,5 @@ func (vs *LeafTypesStruct) GetDefaultLeafType() LeafType {
 	if len(vs.entries) == 0 {
 		return nil
 	}
-	return vs.entries[0].factory()
+	return vs.leafType(0)
 }

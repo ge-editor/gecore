@@ -119,14 +119,15 @@ func (tr *Tree) GetLeaf() Leaf {
 	return tr.leaf
 }
 
-// SelectLeaf shows the leaf of the registered type name in this pane.
-//
-// The leaf that was shown is parked in the pane, not destroyed: it is not
-// drawn, but it keeps its state and is still visited by ForEachLeaf (so
-// buffers shared with it stay in sync, the quit guard sees its unsaved
-// changes, and closing the pane closes it). Selecting its type again brings
-// the same instance back. A type that has no parked leaf in this pane is
+// SelectLeaf shows a new leaf of the registered type name in this pane,
 // created with its LeafType's NewLeaf.
+//
+// The leaf that was shown is closed (WillClose, and Close when it has one),
+// like a pane that is deleted: it must release what it registered elsewhere
+// (an Editorleaf unsubscribes from its buffer), or it would stay alive, and
+// keep reacting to the edits of its buffer, for as long as ge runs. Its state
+// is not kept: selecting its type again makes a new one. The buffers of an
+// Editorleaf stay open (they belong to BufferSets).
 func (tr *Tree) SelectLeaf(name string) error {
 	if tr == nil || tr.leaf == nil {
 		return errors.New("tree: not a leaf pane")
@@ -150,6 +151,7 @@ func (tr *Tree) SelectLeaf(name string) error {
 
 	cur.Active(false)
 	tr.leaf = next
+	cleanupAfterCloseLeaf(cur)
 	if isActive {
 		next.Active(true)
 	}
@@ -223,10 +225,12 @@ func (tr *Tree) Resize(rect screen.Rect) {
 
 // Return the Leaf for the new Tree created by split screen
 func (tr *Tree) newLeaf(direction string) Leaf {
-	leafName := tr.GetLeaf().LeafType().Name()              // Get View Name
-	v, ok := LeafTypes.GetLeafTypeByReginsterName(leafName) // Get View by View Name
+	current := tr.GetLeaf().LeafType()
+	v, ok := LeafTypes.GetLeafTypeByReginsterName(current.Name())
 	if !ok {
-
+		// Not registered (a leaf made outside LeafTypes): the leaf's own
+		// type makes the new one, rather than a nil LeafType panicking.
+		v = current
 	}
 	return v.NewSiblingLeaf(direction, tr.GetLeaf()) // New Leaf
 }

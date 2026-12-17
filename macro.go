@@ -16,7 +16,6 @@ type MacroModeStruct struct {
 	keymacros []tcell.EventKey
 	recording bool
 	replay    bool
-	index     int // replay position
 	dispatch  func(tcell.EventKey)
 }
 

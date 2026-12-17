@@ -29,6 +29,7 @@ func (t *fakeLeafType) DispatchLeafRequest(destination, behavior string, flag Op
 type fakeLeaf struct {
 	lt     LeafType
 	active bool
+	closed int // WillClose calls
 }
 
 func (l *fakeLeaf) LeafType() LeafType              { return l.lt }
@@ -38,7 +39,7 @@ func (l *fakeLeaf) Kill(Leaf, bool) Leaf            { return nil }
 func (l *fakeLeaf) Active(a bool)                   { l.active = a }
 func (l *fakeLeaf) Resume()                         {}
 func (l *fakeLeaf) Init()                           {}
-func (l *fakeLeaf) WillClose()                      {}
+func (l *fakeLeaf) WillClose()                      { l.closed++ }
 func (l *fakeLeaf) Commands() []excommand.ExCommand { return nil }
 func (l *fakeLeaf) DispatchKey(ev tcell.EventKey) (string, keychord.KeyDispatchTransition) {
 	var t keychord.KeyDispatchTransition

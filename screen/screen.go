@@ -45,7 +45,6 @@ type Screen struct {
 	tcell.Screen
 	Rect
 	CX, CY int // cursor position
-	echo   []string
 }
 
 // called to get the new size after a resize.

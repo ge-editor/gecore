@@ -10,7 +10,6 @@
 package gecore
 
 import (
-	"context"
 	"slices"
 	"sync"
 	"time"
@@ -54,11 +53,6 @@ type QuitGuardManagerStruct struct {
 
 	mu           sync.Mutex
 	isTryClosing bool
-
-	cancelCtx  context.Context
-	cancelFunc context.CancelFunc
-
-	isInAsyncPhase bool
 }
 
 var (

@@ -27,6 +27,11 @@ Platforms:
 // Rows do not contain newline characters.
 var KillBuffer = &killBuffer{}
 
+// MaxEntries is how many killed texts KillBuffer keeps (Emacs's
+// kill-ring-max). When one more is pushed, the oldest is dropped, so that
+// the copies do not pile up for as long as ge runs. Zero or less: no limit.
+var MaxEntries = 120
+
 type killBuffer [][][]byte
 
 func (kb *killBuffer) PushKillBuffer(buff [][]byte, newline []byte) error {
@@ -37,6 +42,7 @@ func (kb *killBuffer) PushKillBuffer(buff [][]byte, newline []byte) error {
 	}
 
 	*kb = append(*kb, saved)
+	kb.trim()
 
 	joined, _, _ := utils.JoinRows(saved, newline, true)
 	err := clipboard.WriteAll(string(joined))
@@ -75,4 +81,16 @@ func (kb *killBuffer) Get(index int) [][]byte {
 	// Append the result to the end of the buffer.
 	*kb = append(*kb, result)
 	return result
+}
+
+// trim drops the oldest entries beyond MaxEntries. The slots they leave at
+// the end of the backing array are cleared, so the dropped rows can be freed.
+func (kb *killBuffer) trim() {
+	l := len(*kb)
+	if MaxEntries <= 0 || l <= MaxEntries {
+		return
+	}
+	n := copy(*kb, (*kb)[l-MaxEntries:])
+	clear((*kb)[n:l])
+	*kb = (*kb)[:n]
 }

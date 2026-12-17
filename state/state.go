@@ -97,7 +97,36 @@ func StateSave() error {
 		return err
 	}
 
-	return os.WriteFile(path, b, 0o644)
+	return writeFileAtomic(path, b)
+}
+
+// writeFileAtomic writes b to a temporary file in the same directory, syncs
+// it and renames it over path, as the workspace and marks files are written:
+// a crash or a full disk while writing never leaves a half-written state file
+// (which would lose every saved state, as it no longer parses).
+func writeFileAtomic(path string, b []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".ge-state-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName) // nothing left once renamed
+	if _, err = tmp.Write(b); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err = tmp.Chmod(0o644); err != nil { // as os.WriteFile made it
+		_ = tmp.Close()
+		return err
+	}
+	if err = tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, path)
 }
 
 //

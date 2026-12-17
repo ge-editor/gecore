@@ -608,9 +608,20 @@ func (w *Workspace) Close() error {
 		}
 	}
 
+	// Everything RemoveRootTree checks is checked first, so that a failure
+	// leaves the workspace whole, not with some RootTrees removed, its close
+	// hooks not run and itself still registered.
+	for _, rt := range w.RootTrees {
+		switch {
+		case !slices.Contains(tree.RootTrees, rt):
+			return errors.New("workspace: a root tree of the workspace is not registered")
+		case tree.CurrentRootTree() == rt:
+			return errors.New("workspace: a root tree of the workspace is still shown")
+		}
+	}
 	for _, rt := range slices.Clone(w.RootTrees) {
 		if err := w.RemoveRootTree(rt); err != nil {
-			return err
+			return err // not expected: checked above
 		}
 	}
 	for _, fn := range closeHooks {

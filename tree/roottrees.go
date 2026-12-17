@@ -141,7 +141,7 @@ func (CurrentRootOverlay) Draw(ctx context.Context) bool {
 }
 
 // RootTreeOfLeaf returns the RootTree, displayed or not, that has a pane
-// showing leaf, or nil when no RootTree has (the leaf is closed or parked).
+// showing leaf, or nil when no RootTree has (the leaf is closed).
 // Its Owner is the workspace the leaf belongs to.
 func RootTreeOfLeaf(leaf Leaf) *RootTreeStruct {
 	if leaf == nil {
@@ -156,7 +156,7 @@ func RootTreeOfLeaf(leaf Leaf) *RootTreeStruct {
 }
 
 // TreeOfLeaf returns the pane of the displayed RootTree that shows leaf, or
-// nil when no pane of it does (the leaf is closed, parked, or in a RootTree
+// nil when no pane of it does (the leaf is closed, or in a RootTree
 // that is not displayed).
 func TreeOfLeaf(leaf Leaf) *Tree {
 	rt := currentRoot.Load()
