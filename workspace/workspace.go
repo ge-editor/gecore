@@ -111,10 +111,19 @@ type Entry struct {
 }
 
 var (
-	workspaces  []*Workspace
-	closeHooks  []func(*Workspace)
-	attachHooks []func(*Workspace, *tree.RootTreeStruct)
+	workspaces       []*Workspace
+	beforeCloseHooks []func(*Workspace)
+	closeHooks       []func(*Workspace)
+	attachHooks      []func(*Workspace, *tree.RootTreeStruct)
 )
+
+// OnBeforeClose registers fn to be called when a workspace is about to be
+// closed: Close has checked that it can be closed, and its RootTrees and
+// their panes are still there. (For example, to keep what its panes do not
+// show.) The hooks of OnClose run after.
+func OnBeforeClose(fn func(*Workspace)) {
+	beforeCloseHooks = append(beforeCloseHooks, fn)
+}
 
 // OnClose registers fn to be called while a workspace is being closed,
 // after its RootTrees were removed and before it is unregistered.
@@ -618,6 +627,9 @@ func (w *Workspace) Close() error {
 		case tree.CurrentRootTree() == rt:
 			return errors.New("workspace: a root tree of the workspace is still shown")
 		}
+	}
+	for _, fn := range beforeCloseHooks {
+		fn(w)
 	}
 	for _, rt := range slices.Clone(w.RootTrees) {
 		if err := w.RemoveRootTree(rt); err != nil {
