@@ -153,6 +153,17 @@ func scopeWorkspaces(cur *Workspace, kind pathscope.Kind) []*Workspace {
 	return slices.Clone(workspaces)
 }
 
+// ScopeWorkspaces returns the open workspaces that kind stands for, seen from
+// cur: cur for Current, every open one but the default for Workspaces, every
+// open one for All (and for a kind that is not valid). The buffer list uses
+// it: a buffer is of the workspaces it was shown in, not of directories.
+func ScopeWorkspaces(cur *Workspace, kind pathscope.Kind) []*Workspace {
+	if !kind.Valid() {
+		kind = pathscope.All
+	}
+	return scopeWorkspaces(cur, kind)
+}
+
 // NewMatcher snapshots the workspaces that kind stands for (see
 // scopeWorkspaces). A workspace brings its ID and its directories
 // (ScopeDirectories: the working directory for one without directories). All
