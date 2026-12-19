@@ -11,6 +11,7 @@ func TestSettingsFor(t *testing.T) {
 	for f, want := range map[Feature]Kind{
 		FeatureMark: Current, FeatureRecent: Current,
 		FeatureSearch: Current, FeatureFiles: Current, FeatureAgenda: Current,
+		FeatureBuffers: Current,
 	} {
 		if got := s.For(f); got != want {
 			t.Errorf("builtin default of %s = %q, want %q", f, got, want)

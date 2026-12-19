@@ -27,23 +27,29 @@ const (
 	// FeatureAgenda is the Org agenda (ESC x org-agenda, org-todo-list):
 	// the Org files of which directories it shows, as for FeatureSearch.
 	FeatureAgenda Feature = "agenda"
+	// FeatureBuffers is the buffer list (C-x C-b): the buffers of which
+	// workspaces it shows. A buffer is of the workspaces it was shown in;
+	// one of no workspace is matched by its path. Current also in the
+	// default workspace.
+	FeatureBuffers Feature = "buffers"
 )
 
 // defaultKey is the key of Settings.Default in the JSON object. It cannot be
 // used as a feature name.
 const defaultKey = "default"
 
-var features = []Feature{FeatureMark, FeatureRecent, FeatureSearch, FeatureFiles, FeatureAgenda}
+var features = []Feature{FeatureMark, FeatureRecent, FeatureSearch, FeatureFiles, FeatureAgenda, FeatureBuffers}
 
 // builtinDefault is the kind of a feature when nothing is configured. The
 // workspace package makes the Mark list and recent-open All in the default
 // workspace (see workspace.Workspace.ConfiguredScope).
 var builtinDefault = map[Feature]Kind{
-	FeatureMark:   Current,
-	FeatureRecent: Current,
-	FeatureSearch: Current,
-	FeatureFiles:  Current,
-	FeatureAgenda: Current,
+	FeatureMark:    Current,
+	FeatureRecent:  Current,
+	FeatureSearch:  Current,
+	FeatureFiles:   Current,
+	FeatureAgenda:  Current,
+	FeatureBuffers: Current,
 }
 
 // Features returns the features that can have a scope.
