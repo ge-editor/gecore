@@ -38,6 +38,16 @@ type ArgConfirmer interface {
 	ConfirmArg() bool
 }
 
+// ArgDefaulter is implemented by an ArgCompleter that has a default argument
+// ("spell-add" -> the misspelled word at the cursor). When Enter on the
+// command name goes on to the argument phase, the default is written into the
+// input after the name ("spell-add Foo"), where it can be edited; Enter then
+// runs the command with the input as it is. An empty DefaultArg means no
+// default: the input is the name and a space, as without ArgDefaulter.
+type ArgDefaulter interface {
+	DefaultArg() string
+}
+
 type CommandProvider interface {
 	Commands() []ExCommand
 }

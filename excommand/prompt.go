@@ -26,11 +26,14 @@ import (
 //	Enter, command phase
 //	  a candidate is selected and the input is not exactly its name
 //	                                            -> ActionFill  (its name, plus a
-//	                                               space if it takes an argument)
+//	                                               space if it takes an argument,
+//	                                               plus its default argument if
+//	                                               it has one: ArgDefaulter)
 //	  otherwise the input is taken as a command name (the selected candidate's
 //	  name, or the trimmed input if nothing is selected):
 //	    not a command name                      -> ActionError
-//	    takes an argument                       -> ActionFill  ("name ")
+//	    takes an argument                       -> ActionFill  ("name ", or
+//	                                               "name default": ArgDefaulter)
 //	    otherwise                               -> ActionRun
 //	Enter, argument phase
 //	  the selected argument is not the argument already in the input, and it
@@ -356,16 +359,25 @@ func (p *Prompt) Enter(text string, index int) Action {
 	}
 
 	if _, ok := c.(ArgCompleter); ok {
-		// Continue in the argument phase: "language " lists the languages.
-		return Action{Kind: ActionFill, Text: name + " "}
+		// Continue in the argument phase: "language " lists the languages,
+		// "spell-add Foo" shows the default argument in the input.
+		return Action{Kind: ActionFill, Text: name + argSeparator(c)}
 	}
 	p.record(text)
 	return Action{Kind: ActionRun, Command: c, Input: text}
 }
 
+// argSeparator is what follows the name of c in the input when the argument
+// phase starts: nothing if c takes no argument, else a space and the default
+// argument of c, if it has one.
 func argSeparator(c ExCommand) string {
-	if _, ok := c.(ArgCompleter); ok {
-		return " "
+	if _, ok := c.(ArgCompleter); !ok {
+		return ""
 	}
-	return ""
+	if d, ok := c.(ArgDefaulter); ok {
+		if arg := strings.TrimSpace(d.DefaultArg()); arg != "" {
+			return " " + arg
+		}
+	}
+	return " "
 }

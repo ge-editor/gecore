@@ -358,3 +358,43 @@ func TestPromptArgumentConfirms(t *testing.T) {
 		t.Fatalf("Enter(mark alone) = %+v", a)
 	}
 }
+
+type promptDefaultCmd struct {
+	*promptArgCmd
+	def string
+}
+
+func (c *promptDefaultCmd) DefaultArg() string { return c.def }
+
+func TestPromptArgumentDefault(t *testing.T) {
+	add := &promptDefaultCmd{
+		promptArgCmd: &promptArgCmd{&promptCmd{name: "spell-add", args: func(string) []string { return nil }}},
+		def:          "Foo",
+	}
+	p := NewPrompt(func() []ExCommand { return []ExCommand{add} })
+
+	// From a selected candidate and from the typed name alike.
+	p.Update("spell-a")
+	if a := p.Enter("spell-a", 0); a.Kind != ActionFill || a.Text != "spell-add Foo" {
+		t.Fatalf("Enter(candidate) = %+v", a)
+	}
+	p.Update("spell-add")
+	if a := p.Enter("spell-add", -1); a.Kind != ActionFill || a.Text != "spell-add Foo" {
+		t.Fatalf("Enter(name) = %+v", a)
+	}
+
+	// The default is edited in the input; Enter runs the input as it is.
+	if got := p.Update("spell-add Fooo"); len(got) != 0 {
+		t.Fatalf("Update(spell-add Fooo) = %v, want empty", got)
+	}
+	if a := p.Enter("spell-add Fooo", -1); a.Kind != ActionRun || a.Input != "spell-add Fooo" || !a.FromArgument {
+		t.Fatalf("Enter(argument) = %+v", a)
+	}
+
+	// No default: the name and a space.
+	add.def = ""
+	p.Update("spell-add")
+	if a := p.Enter("spell-add", -1); a.Kind != ActionFill || a.Text != "spell-add " {
+		t.Fatalf("Enter(no default) = %+v", a)
+	}
+}
