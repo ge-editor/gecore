@@ -696,36 +696,32 @@ func (tr *Tree) firstLeafNode() *Tree {
 // delete-window
 // C-x 0
 func (tr *Tree) DeleteWindow() {
-	if GetActiveTree().parent == nil { // Root Tree
-		return
+	if deleteActiveWindow() {
+		GetRootTree().Resize(screen.Get().RootRect())
+	}
+}
+
+// deleteActiveWindow does the work of DeleteWindow without the final
+// re-layout (which needs the terminal screen). It reports whether the tree
+// was changed: the only window is not deleted.
+func deleteActiveWindow() bool {
+	active := GetActiveTree()
+	if active == nil || active.parent == nil { // Root Tree
+		return false
 	}
 
 	// The leaf being removed must release what it registered elsewhere
 	// (e.g. Editorleaf unsubscribes from its buffer's syntax Worker).
-	if l := GetActiveTree().GetLeaf(); l != nil {
+	if l := active.GetLeaf(); l != nil {
 		l.WillClose()
 	}
 
-	sib2 := GetActiveTree().Sibling()
-	var sib Tree = *sib2
-	GetActiveTree().parent.left = sib.left
-	GetActiveTree().parent.right = sib.right
-	GetActiveTree().parent.top = sib.top
-	GetActiveTree().parent.bottom = sib.bottom
-	// GetActiveTree().parent.split = sib.split // The size is the same as the parent size.
-	GetActiveTree().parent.leaf = sib.leaf
-
-	if GetActiveTree().parent.left != nil {
-		GetActiveTree().parent.left.parent = sib.parent
-		GetActiveTree().parent.right.parent = sib.parent
-	} else if GetActiveTree().parent.top != nil {
-		GetActiveTree().parent.top.parent = sib.parent
-		GetActiveTree().parent.bottom.parent = sib.parent
-	}
-
-	SetActiveTree(sib.parent.firstLeafNode())
-
-	GetRootTree().Resize(screen.Get().RootRect())
+	// The sibling takes the place of the parent, with its own split ratio
+	// when it is a split.
+	parent := active.parent
+	parent.replaceWith(active.Sibling())
+	SetActiveTree(parent.firstLeafNode())
+	return true
 }
 
 // replaceWith makes tr take over the contents of sib (its child).

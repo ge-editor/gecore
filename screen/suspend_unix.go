@@ -5,6 +5,7 @@ package screen
 import (
 	"fmt"
 	"os"
+	"os/signal"
 	"syscall"
 	"time"
 
@@ -56,18 +57,35 @@ func (screen *Screen) Suspend() {
 	screen.ensureRawTerminal()
 }
 
+// stopWait bounds the wait for the stop in stopSelf, for when the signal does
+// not stop ge at all (the kernel drops SIGTSTP for an orphaned process group).
+const stopWait = 200 * time.Millisecond
+
 // stopSelf stops the process group of ge (SIGTSTP) until it is continued
 // (SIGCONT). When the group cannot be signalled, ge alone is stopped.
+//
+// kill(2) can return before ge is stopped: another thread may take the
+// signal, and this one runs on until the stop reaches it. Resume could then
+// take the terminal before the stop, and the shell put it back to line input
+// on fg. So it returns only once SIGCONT has come.
 func stopSelf() {
-	err := syscall.Kill(0, syscall.SIGTSTP)
-	if err == nil {
-		return
+	cont := make(chan os.Signal, 1)
+	signal.Notify(cont, syscall.SIGCONT)
+	defer signal.Stop(cont)
+
+	if err := syscall.Kill(0, syscall.SIGTSTP); err != nil {
+		gelog.Error("Suspend: SIGTSTP to the process group", "err", err)
+		trace("suspend: SIGTSTP to the process group error: %v", err)
+		if err := syscall.Kill(syscall.Getpid(), syscall.SIGSTOP); err != nil {
+			gelog.Error("Suspend: SIGSTOP", "err", err)
+			trace("suspend: SIGSTOP error: %v", err)
+			return
+		}
 	}
-	gelog.Error("Suspend: SIGTSTP to the process group", "err", err)
-	trace("suspend: SIGTSTP to the process group error: %v", err)
-	if err := syscall.Kill(syscall.Getpid(), syscall.SIGSTOP); err != nil {
-		gelog.Error("Suspend: SIGSTOP", "err", err)
-		trace("suspend: SIGSTOP error: %v", err)
+
+	select {
+	case <-cont:
+	case <-time.After(stopWait): // may also have run out during the stop
 	}
 }
 
