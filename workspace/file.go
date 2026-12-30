@@ -83,6 +83,9 @@ func MarshalFile(w *Workspace, filePath string) ([]byte, error) {
 
 // SaveFile writes a workspace atomically as a .ge-workspace JSON file.
 func SaveFile(w *Workspace, path string) error {
+	if !w.ownable(path) {
+		return &InUseError{Path: path}
+	}
 	b, err := MarshalFile(w, path)
 	if err != nil {
 		return err
@@ -182,6 +185,7 @@ func LoadFile(path string) (*Workspace, error) {
 			rt.Owner = nil
 		}
 		w.RootTrees = nil
+		w.disown()
 		for _, fn := range closeHooks {
 			fn(w)
 		}

@@ -32,14 +32,21 @@ type RecentFile struct {
 }
 
 // RecordRecentFile puts path at the front of the list of recent files. The
-// list is saved with the rest of the state (StateSave).
+// list is saved with the rest of the state (shared.go).
 func RecordRecentFile(path string) {
-	AppState().recordRecent(path, time.Now())
+	if path == "" {
+		return
+	}
+	path = absPath(path)
+	now := time.Now()
+	AppState().apply(func(s *state) { s.recordRecent(path, now) })
 }
 
 // RecentFiles returns the recent files, the most recently opened first.
 func RecentFiles() []RecentFile {
-	return AppState().recentFiles()
+	s := AppState()
+	s.refresh()
+	return s.recentFiles()
 }
 
 func (s *state) recordRecent(path string, now time.Time) {

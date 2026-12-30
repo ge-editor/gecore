@@ -129,3 +129,22 @@ func TestHistoryRemoveOnlyApprovedOwnersAndPersists(t *testing.T) {
 		t.Fatalf("Inputs = %v", got)
 	}
 }
+
+func TestHistoryRemovedByAnotherInstanceStaysRemoved(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "h.json")
+	a, _ := LoadHistory(path, 10)
+	b, _ := LoadHistory(path, 10)
+
+	a.Add("", "one")
+	a.Add("", "two")
+	if got := b.Inputs(all); !slices.Equal(got, []string{"two", "one"}) {
+		t.Fatalf("b does not see the entries of a: %v", got)
+	}
+	b.Remove("one", nil)
+	a.Add("", "three")
+	for _, h := range []*History{a, b} {
+		if got := h.Inputs(all); !slices.Equal(got, []string{"three", "two"}) {
+			t.Fatalf("Inputs = %v", got)
+		}
+	}
+}

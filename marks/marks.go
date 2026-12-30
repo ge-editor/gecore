@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ge-editor/gecore/filestore"
 	"github.com/ge-editor/gecore/state"
 	"github.com/ge-editor/gelog"
 	"github.com/google/uuid"
@@ -74,6 +75,10 @@ func (m *StoredMark) SetWorkspaceFilePath(p string) { m.WorkspaceFilePath = p }
 func NewMarks() *MarksStruct {
 	m := &MarksStruct{
 		marks: make([]Mark, 0),
+		base:  map[string]string{},
+	}
+	if path, err := marksFilePath(); err == nil {
+		m.stamp = filestore.StampOf(path) // before the file is read
 	}
 	storedMarks, err := marksLoad()
 	if err != nil {
@@ -83,6 +88,7 @@ func NewMarks() *MarksStruct {
 
 	for i := range storedMarks {
 		m.marks = append(m.marks, &storedMarks[i])
+		m.base[storedMarks[i].ID] = markBytes(storedMarks[i])
 	}
 
 	return m
@@ -93,6 +99,13 @@ type MarksStruct struct {
 
 	marks   []Mark // only these are saved to marks.json
 	deleted []string
+
+	// marks.json is shared by the running ge (sync.go). base has the marks as
+	// they were in the file when it was read or written last, by ID: a mark
+	// that differs from it was changed here.
+	base   map[string]string
+	stamp  filestore.Stamp
+	syncMu sync.Mutex // one sync at a time
 
 	dirty   bool
 	version atomic.Uint64 // bumped on every change of the list
@@ -113,10 +126,10 @@ func (m *MarksStruct) StartAutoSave(interval time.Duration) {
 		for {
 			select {
 			case <-ticker.C:
-				_ = m.saveIfDirty()
+				_ = m.Sync()
 
 			case <-m.stop:
-				_ = m.saveIfDirty()
+				_ = m.Sync()
 				return
 			}
 		}
@@ -297,15 +310,6 @@ func (m *MarksStruct) Items() []Mark {
 
 // ----------------
 
-func tmpFilePath() (string, error) {
-	dir, err := state.StateDir()
-	if err != nil {
-		return "", err
-	}
-
-	return filepath.Join(dir, "marks.tmp"), nil
-}
-
 // ~/.local/state/ge/marks.json (linux)
 func marksFilePath() (string, error) {
 	dir, err := state.StateDir()
@@ -331,114 +335,13 @@ func marksLoad() ([]StoredMark, error) {
 		return []StoredMark{}, err
 	}
 
+	return parseMarks(b)
+}
+
+func parseMarks(b []byte) ([]StoredMark, error) {
 	var s []StoredMark
 	if err := json.Unmarshal(b, &s); err != nil {
 		return []StoredMark{}, err
 	}
-
 	return s, nil
-}
-
-// Save is []StoredMark
-func (m *MarksStruct) saveIfDirty() error {
-	m.mu.Lock()
-	if !m.dirty {
-		m.mu.Unlock()
-		return nil
-	}
-	// Release the lock temporarily while loading and saving
-	m.mu.Unlock()
-
-	storedMarks, err := marksLoad()
-	if err != nil {
-		gelog.Error(err.Error())
-	}
-
-	tmp, err := tmpFilePath()
-	if err != nil {
-		gelog.Error(err.Error())
-		return err
-	}
-
-	path, err := marksFilePath()
-	if err != nil {
-		gelog.Error(err.Error())
-		return err
-	}
-
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		gelog.Error(err.Error())
-		return err
-	}
-
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	deletedMap := make(map[string]bool)
-	for _, id := range m.deleted {
-		deletedMap[id] = true
-	}
-
-	currentMap := make(map[string]Mark)
-	for _, mk := range m.marks {
-		currentMap[mk.GetID()] = mk
-	}
-
-	var savedMarks []StoredMark
-
-	// 1. Merge entries that were in the existing file, are not deleted and are held in memory
-	for _, mk := range storedMarks {
-		if deletedMap[mk.ID] {
-			continue
-		}
-		if updated, exists := currentMap[mk.ID]; exists {
-			stored, err := updated.GetStoredMark()
-			if err != nil {
-				return err
-			}
-			savedMarks = append(savedMarks, stored)
-			delete(currentMap, mk.ID)
-		} else {
-			savedMarks = append(savedMarks, mk)
-		}
-	}
-
-	// 2. Add entries newly added in memory
-	for _, mk := range m.marks {
-		newStored, err := mk.GetStoredMark()
-		if err != nil {
-			return err
-		}
-		id := newStored.ID
-
-		// Process what remains in currentMap (= new entries not yet in the file)
-		if _, exists := currentMap[id]; exists {
-			savedMarks = append([]StoredMark{newStored}, savedMarks...)
-			delete(currentMap, id)
-		}
-	}
-
-	b, err := json.MarshalIndent(savedMarks, "", "  ")
-	if err != nil {
-		gelog.Error(err.Error())
-		return err
-	}
-
-	err = os.WriteFile(tmp, b, 0o644)
-	if err != nil {
-		gelog.Error(err.Error())
-		return err
-	}
-
-	err = os.Rename(tmp, path)
-	if err != nil {
-		gelog.Error(err.Error())
-		return err
-	}
-
-	// Clear the flags after a successful save
-	m.dirty = false
-	m.deleted = nil
-
-	return nil
 }

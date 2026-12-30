@@ -42,6 +42,10 @@ func SetRootTree(tr *Tree) {
 // is already nil there and the old leaf would otherwise stay active. Two
 // active leaves make the cursor (drawn by whichever active leaf is drawn
 // last) disagree with the window that receives keys.
+//
+// Both the leaf that loses the focus and the one that gets it are noted for
+// LastTree: SelectLeaf and SwitchRootTree make a leaf the active one without
+// this function, so it may not have been noted when it got the focus.
 func SetActiveTree(tr *Tree) {
 	rt := currentRoot.Load()
 	if rt == nil || tr == nil {
@@ -52,6 +56,7 @@ func SetActiveTree(tr *Tree) {
 	if rt.Active != nil && rt.Active != tr {
 		if l := rt.Active.GetLeaf(); l != nil && l != next {
 			l.Active(false)
+			rt.noteFocus(l)
 		}
 	}
 	if rt.Root != nil {
@@ -66,7 +71,9 @@ func SetActiveTree(tr *Tree) {
 	rt.Active = tr
 	if next != nil {
 		next.Active(true)
+		rt.noteFocus(next)
 	}
+	rt.pruneFocus()
 }
 
 func GetActiveTree() *Tree {

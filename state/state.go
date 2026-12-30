@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"sync"
 
+	"github.com/ge-editor/gecore/filestore"
 	"github.com/ge-editor/utils"
 )
 
@@ -22,6 +23,8 @@ type state struct {
 	Version int `json:"version"`
 
 	Items map[string]json.RawMessage `json:"items"`
+
+	shared sharedState // shared.go
 }
 
 func AppState() *state {
@@ -31,6 +34,7 @@ func AppState() *state {
 			s = newState()
 		}
 
+		s.shared.live = true
 		stateInst = s
 	})
 
@@ -50,6 +54,7 @@ func stateLoad() (*state, error) {
 		return nil, err
 	}
 
+	stamp := filestore.StampOf(path)
 	b, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -58,76 +63,31 @@ func stateLoad() (*state, error) {
 		return nil, err
 	}
 
-	var s state
-	if err := json.Unmarshal(b, &s); err != nil {
+	s, err := parseState(b)
+	if err != nil {
 		return nil, err
 	}
+	s.shared.stamp = stamp
+	return s, nil
+}
 
+func parseState(b []byte) (*state, error) {
+	s := newState()
+	if err := json.Unmarshal(b, s); err != nil {
+		return nil, err
+	}
 	if s.Items == nil {
 		s.Items = map[string]json.RawMessage{}
 	}
-
-	return &s, nil
+	return s, nil
 }
 
-func StateSave() error {
-	s := AppState()
+// StateSave writes the changes that were not written yet. ge calls it when it
+// quits; before, they are written a moment after they were made (shared.go).
+func StateSave() error { return AppState().flush() }
 
-	path, err := stateFilePath()
-	if err != nil {
-		return err
-	}
-
-	if err := os.MkdirAll(
-		filepath.Dir(path),
-		0o755,
-	); err != nil {
-		return err
-	}
-
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	b, err := json.MarshalIndent(
-		s,
-		"",
-		"  ",
-	)
-	if err != nil {
-		return err
-	}
-
-	return writeFileAtomic(path, b)
-}
-
-// writeFileAtomic writes b to a temporary file in the same directory, syncs
-// it and renames it over path, as the workspace and marks files are written:
-// a crash or a full disk while writing never leaves a half-written state file
-// (which would lose every saved state, as it no longer parses).
-func writeFileAtomic(path string, b []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".ge-state-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName) // nothing left once renamed
-	if _, err = tmp.Write(b); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err = tmp.Chmod(0o644); err != nil { // as os.WriteFile made it
-		_ = tmp.Close()
-		return err
-	}
-	if err = tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err = tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpName, path)
-}
+// writeFileAtomic replaces path by b (filestore.WriteAtomic).
+func writeFileAtomic(path string, b []byte) error { return filestore.WriteAtomic(path, b) }
 
 //
 
@@ -185,20 +145,21 @@ func StateDir() (string, error) {
 
 // generic-ish API
 
+// Save keeps v under key.
 func (s *state) Save(
 	key string,
 	v any,
 ) error {
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-
-	s.Items[key] = b
+	s.apply(func(t *state) {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		t.Items[key] = b
+	})
 	return nil
 }
 
@@ -207,6 +168,7 @@ func (s *state) Load(
 	v any,
 ) bool {
 
+	s.refresh()
 	s.mu.RLock()
 	b, ok := s.Items[key]
 	s.mu.RUnlock()
@@ -223,11 +185,19 @@ func (s *state) Load(
 }
 
 // Delete removes the value saved under key (nothing happens when there is
-// none). Like Save, it is written to the file by StateSave.
+// none).
 func (s *state) Delete(key string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.Items, key)
+	s.mu.RLock()
+	_, ok := s.Items[key]
+	s.mu.RUnlock()
+	if !ok {
+		return
+	}
+	s.apply(func(t *state) {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		delete(t.Items, key)
+	})
 }
 
 /*

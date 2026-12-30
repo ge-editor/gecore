@@ -100,6 +100,7 @@ func OnFilePathChanged(fn func(*Workspace)) {
 // setFilePath is the only place that assigns FilePath after creation.
 func (w *Workspace) setFilePath(path string) {
 	w.FilePath = path
+	w.own(path)
 	if path == "" {
 		return
 	}

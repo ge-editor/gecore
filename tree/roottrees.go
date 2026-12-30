@@ -23,6 +23,66 @@ type RootTreeStruct struct {
 	// Owner is an opaque reference to the owning Workspace. tree does not
 	// import the workspace package.
 	Owner any
+
+	// lastLeaf is, for the name of a leaf type, the leaf of that type that
+	// had the focus last. See LastTree.
+	lastLeaf map[string]Leaf
+}
+
+// leafTypeName is the registered name of the type of l, or "".
+func leafTypeName(l Leaf) string {
+	if l == nil || l.LeafType() == nil {
+		return ""
+	}
+	return l.LeafType().Name()
+}
+
+// noteFocus keeps l as the leaf of its type that had the focus last. A leaf
+// that is not shown in rt (it was just closed) is not kept.
+func (rt *RootTreeStruct) noteFocus(l Leaf) {
+	name := leafTypeName(l)
+	if name == "" || rt.Root.treeOfLeaf(l) == nil {
+		return
+	}
+	if rt.lastLeaf == nil {
+		rt.lastLeaf = map[string]Leaf{}
+	}
+	rt.lastLeaf[name] = l
+}
+
+// pruneFocus forgets the leaves that are no longer shown in rt, which would
+// be kept alive otherwise.
+func (rt *RootTreeStruct) pruneFocus() {
+	for name, l := range rt.lastLeaf {
+		if rt.Root.treeOfLeaf(l) == nil {
+			delete(rt.lastLeaf, name)
+		}
+	}
+}
+
+// LastTree returns the pane of rt that shows the leaf of the type name (its
+// registered name) that has the focus, or had it last, however the focus left
+// it. When that is not known (it was closed, or none had the focus yet) it is
+// the first pane that shows a leaf of the type, and nil when there is none.
+func (rt *RootTreeStruct) LastTree(name string) *Tree {
+	if rt == nil || rt.Root == nil {
+		return nil
+	}
+	if rt.Active != nil && leafTypeName(rt.Active.GetLeaf()) == name {
+		return rt.Active
+	}
+	if l := rt.lastLeaf[name]; l != nil {
+		if tr := rt.Root.treeOfLeaf(l); tr != nil {
+			return tr
+		}
+	}
+	var first *Tree
+	rt.Root.Traverse(func(tr *Tree) {
+		if first == nil && leafTypeName(tr.GetLeaf()) == name {
+			first = tr
+		}
+	})
+	return first
 }
 
 // RootTrees holds every RootTree, shown or not.
@@ -68,6 +128,7 @@ func RemoveRootTree(rt *RootTreeStruct) error {
 	}
 	RootTrees = slices.Delete(RootTrees, i, i+1)
 	rt.Active = nil
+	rt.lastLeaf = nil
 	return nil
 }
 

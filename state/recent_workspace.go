@@ -7,8 +7,9 @@ import (
 )
 
 // The list of workspace files that were opened (ESC x workspace-open), the
-// most recent first. It is kept with the rest of the state and written by
-// StateSave.
+// most recent first. It is kept with the rest of the state, which the running
+// ge share: a workspace opened in one of them is in the list of the others
+// (shared.go).
 
 const (
 	recentWorkspacesKey   = "recent:workspaces"
@@ -28,26 +29,34 @@ type RecentWorkspace struct {
 // RecordRecentWorkspace puts the workspace file path at the front of the
 // list.
 func RecordRecentWorkspace(path, name string) {
-	AppState().recordRecentWorkspace(path, name, time.Now())
+	if path == "" {
+		return
+	}
+	path = absPath(path)
+	now := time.Now()
+	AppState().apply(func(s *state) { s.recordRecentWorkspace(path, name, now) })
 }
 
 // ReplaceRecentWorkspace records that the workspace file oldPath is now
 // newPath (the file was renamed or moved with the workspace): the entry of
 // oldPath goes, newPath is put at the front.
 func ReplaceRecentWorkspace(oldPath, newPath, name string) {
-	s := AppState()
-	s.removeRecentWorkspace(oldPath)
-	s.recordRecentWorkspace(newPath, name, time.Now())
+	now := time.Now()
+	AppState().apply(func(s *state) {
+		s.removeRecentWorkspace(oldPath)
+		s.recordRecentWorkspace(newPath, name, now)
+	})
 }
 
 // RemoveRecentWorkspace removes the workspace file path from the list.
 func RemoveRecentWorkspace(path string) {
-	AppState().removeRecentWorkspace(path)
+	AppState().apply(func(s *state) { s.removeRecentWorkspace(path) })
 }
 
 // RecentWorkspaces returns the list, the most recently opened first.
 func RecentWorkspaces() []RecentWorkspace {
 	s := AppState()
+	s.refresh()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.readRecentWorkspaces()

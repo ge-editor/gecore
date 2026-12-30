@@ -147,7 +147,8 @@ type PendingSave struct {
 // workspaces are returned. Cursor moves, splits, opened files and RootTree
 // switches all change the serialization, so no code that changes them has to
 // set a flag. A workspace that fails to serialize is reported in the error
-// and does not stop the others.
+// and does not stop the others. A workspace that another ge has open is
+// skipped (InUse).
 //
 // Call it with the UI lock held (it reads leaf state). It is cheap; the file
 // writes are done by Save.Write, which does not need the lock.
@@ -159,6 +160,9 @@ func PrepareSaves() ([]*PendingSave, error) {
 		if err != nil {
 			errs = append(errs, err)
 			continue
+		}
+		if w.inUse {
+			continue // another ge saves it (owner.go)
 		}
 		data, err := MarshalFile(w, path)
 		if err != nil {

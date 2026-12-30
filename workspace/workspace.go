@@ -51,6 +51,12 @@ type Workspace struct {
 	// the next load would assign yet another ID.
 	idRegenerated bool
 
+	// inUse is true when another running ge had the file open first: that one
+	// saves it, this one does not. See InUse.
+	inUse bool
+	// ownedKey is the file this workspace holds the lock of (owner.go), or "".
+	ownedKey string
+
 	// scope is the PathScope setting (settings.pathScope in the file). See
 	// Scope, SetScope and NewMatcher.
 	scope pathscope.Settings
@@ -375,6 +381,10 @@ func (w *Workspace) Rename(name string) error {
 // <same dir>/<name>.ge-workspace and gives w that name.
 func (w *Workspace) renameFile(name string) error {
 	oldPath := w.FilePath
+	if !w.ownable(oldPath) {
+		return &InUseError{Path: oldPath}
+	}
+	w.own(oldPath)
 	newPath := filepath.Join(filepath.Dir(oldPath), name+FileExt)
 	if nameConflict(name, newPath, w) {
 		return fmt.Errorf("workspace: another workspace named %q already uses %s", name, newPath)
@@ -462,7 +472,16 @@ func (w *Workspace) SetFile(path string) error {
 	if nameConflict(name, abs, w) {
 		return fmt.Errorf("workspace: another workspace named %q already uses %s", name, abs)
 	}
-	if w.FilePath != abs && (isInitialPath(w.FilePath) || w.IsDefault()) {
+	if !w.ownable(abs) {
+		return &InUseError{Path: abs}
+	}
+	switch {
+	case w.FilePath == abs:
+	case w.inUse:
+		// The file left behind belongs to another ge, and so does the ID:
+		// this is a workspace of its own from now on.
+		w.renewID()
+	case isInitialPath(w.FilePath) || w.IsDefault():
 		// The initial file is replaced by the chosen one. So is the default
 		// workspace file when the default workspace (renamed, see
 		// RenamedDefault) moves to a file of its own: the ID and the marks go
@@ -481,7 +500,7 @@ func (w *Workspace) SetFile(path string) error {
 // InitialDir that the user did not choose). A chosen file is never removed.
 // Call it for a workspace that was closed without being used.
 func (w *Workspace) DiscardInitialFile() {
-	if w == nil || !isInitialPath(w.FilePath) {
+	if w == nil || w.inUse || !isInitialPath(w.FilePath) {
 		return
 	}
 	forgetSnapshot(w.FilePath)
@@ -490,11 +509,18 @@ func (w *Workspace) DiscardInitialFile() {
 
 // Save writes w now: to its file, or to the fallback file in the state
 // directory when it has none. Call it from the UI goroutine.
+//
+// The error is an InUseError when another ge has the workspace open. When that
+// one has closed it since, w is saved from now on: the user asked for it.
 func (w *Workspace) Save() error {
 	path, err := autoSavePath(w)
 	if err != nil {
 		return err
 	}
+	if !w.ownable(path) {
+		return &InUseError{Path: path}
+	}
+	w.own(path)
 	data, err := MarshalFile(w, path)
 	if err != nil {
 		return err
@@ -640,6 +666,7 @@ func (w *Workspace) Close() error {
 		fn(w)
 	}
 	workspaces = slices.Delete(workspaces, i, i+1)
+	w.disown()
 	return nil
 }
 

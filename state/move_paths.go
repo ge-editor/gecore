@@ -8,9 +8,9 @@ import (
 // MovePaths makes the list of recent files follow files that were renamed:
 // move gives the new path of a path (absolute), ok false for one that was not
 // renamed. A new path that is in the list already keeps its most recent
-// entry. Like the other items it is written by StateSave.
+// entry. Like the other items it is saved soon after (shared.go).
 func MovePaths(move func(path string) (to string, ok bool)) {
-	AppState().movePaths(move)
+	AppState().apply(func(s *state) { s.movePaths(move) })
 }
 
 func (s *state) movePaths(move func(string) (string, bool)) {
